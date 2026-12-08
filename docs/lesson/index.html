@@ -8,20 +8,23 @@
 <title>레슨 대시보드</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{
-  /* 무대: 어두운 객석 위에 조명 받은 가사. 왼쪽 원우, 가운데 영상, 오른쪽 큰 가사 */
-  --bg:#15121a; --panel:#1e1a25; --raise:#2a2432; --line:#3b3346;
-  --ink:#f3ece2; --dim:#aaa2b4; --faint:#746c7e;
-  --spot:#e9b44c; --spot-ink:#1b1408; --rec:#ff7462; --rec-ink:#2a0b07;
-  --ui:"IBM Plex Sans KR",-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
-  --song:"Gowun Batang","AppleMyungjo","Nanum Myeongjo",serif;
-  color-scheme:dark;
+  /* 유더스타 홈페이지 기준: 흰 바탕, 따뜻한 먹색 글자, 무대 조명의 청록을 강조색으로. 왼쪽 원우, 가운데 영상, 오른쪽 큰 가사 */
+  --bg:#ffffff; --panel:#f6f5f3; --raise:#ebe9e5; --line:#e4e1dc; --edge:#c2bdb6;
+  --ink:#2b2826; --dim:#5c5752; --faint:#7a746e;
+  --spot:#087f8c; --spot-ink:#ffffff; --glow:#0a9dad; --tint:#e2f3f4;
+  --rec:#d69d00; --rec-ink:#2b2826;
+  --ui:"Noto Sans KR",-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  --song:"Noto Sans KR",-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  --num:"Inter","Noto Sans KR",sans-serif;
+  color-scheme:light;
 }
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--ink);font:400 15px/1.5 var(--ui);display:flex;flex-direction:column;-webkit-font-smoothing:antialiased}
+body::before{content:"";display:block;height:4px;flex:none;background:linear-gradient(90deg,#29c4a9 0 25%,#0a9dad 25% 50%,#d69d00 50% 75%,#0c71c3 75% 100%)}
 button,input,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 p{margin:0}
@@ -30,19 +33,19 @@ p{margin:0}
 body:not(.mode-edit) .edit-only{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
-.btn{background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:8px 14px;white-space:nowrap}
-.btn:hover{border-color:var(--faint)}
+.btn{background:var(--bg);border:1px solid var(--edge);border-radius:8px;padding:8px 14px;white-space:nowrap;font-weight:500}
+.btn:hover{border-color:var(--ink)}
 .btn.primary{background:var(--spot);border-color:var(--spot);color:var(--spot-ink);font-weight:600}
 .btn.rec{background:var(--rec);border-color:var(--rec);color:var(--rec-ink);font-weight:600}
 .btn.ghost{background:transparent}
 .btn.sm{padding:3px 9px;font-size:13px}
-.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
-.seg button{background:transparent;border:0;border-left:1px solid var(--line);padding:6px 12px;color:var(--dim);min-width:42px}
+.seg{display:inline-flex;border:1px solid var(--edge);border-radius:8px;overflow:hidden}
+.seg button{background:transparent;border:0;border-left:1px solid var(--edge);padding:6px 12px;color:var(--dim);min-width:42px}
 .seg button:first-child{border-left:0}
 .seg button:hover{color:var(--ink)}
 .seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg);font-weight:600}
 .label{font-size:12px;color:var(--faint);letter-spacing:.02em}
-.pill{display:inline-block;font:500 12px/1 var(--ui);padding:4px 8px;border-radius:999px;border:1px solid var(--line);color:var(--dim);vertical-align:middle}
+.pill{display:inline-block;font:500 12px/1 var(--ui);padding:4px 8px;border-radius:999px;border:1px solid var(--edge);color:var(--dim);vertical-align:middle}
 .pill.done{border-color:var(--spot);color:var(--spot)}
 </style>
 </head>
@@ -51,7 +54,7 @@ body:not(.mode-edit) .edit-only{display:none!important}
 <style>
 .top{display:flex;align-items:center;gap:16px;padding:0 20px;height:56px;border-bottom:1px solid var(--line);flex:none}
 .brand{display:flex;align-items:center;gap:10px;font-weight:600;white-space:nowrap}
-.brand i{width:10px;height:10px;border-radius:50%;background:var(--spot);display:block}
+.brand i{width:10px;height:10px;border-radius:50%;background:var(--glow);display:block}
 .now{flex:1;min-width:0;text-align:center;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .now b{color:var(--ink);font-weight:500}
 .top-actions{display:flex;align-items:center;gap:8px}
@@ -77,7 +80,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:240px minmax(340px,5
 .rail{overflow:auto;border-right:1px solid var(--line);padding:16px 12px 24px;display:flex;flex-direction:column;gap:4px}
 .rail>.label{padding:0 10px 6px}
 .member{border-radius:10px}
-.member.sel{background:var(--panel);box-shadow:inset 3px 0 0 var(--spot)}
+.member.sel{background:var(--panel);box-shadow:inset 3px 0 0 var(--glow)}
 .mbtn{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;background:transparent;border:0;border-radius:10px;padding:9px 12px;text-align:left;color:var(--dim)}
 .mbtn:hover,.member.sel .mbtn{color:var(--ink)}
 .mname{font-weight:500;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -102,14 +105,14 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:240px minmax(340px,5
 
 <style>
 .stage{padding:20px;display:flex;flex-direction:column;gap:14px;overflow:auto;min-width:0}
-.player-wrap{position:relative;aspect-ratio:16/9;background:#000;border-radius:10px;overflow:hidden;flex:none}
+.player-wrap{position:relative;aspect-ratio:16/9;background:#000;border-radius:8px;overflow:hidden;flex:none}
 .player-wrap iframe,#player{position:absolute;inset:0;width:100%;height:100%;border:0}
 .player-msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:28px;background:var(--panel);color:var(--dim);line-height:1.7;text-wrap:balance}
 .shield{position:absolute;inset:0}
 .transport{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .transport .btn{padding:8px 12px}
 #btnPlay{min-width:92px}
-.clock{margin-left:auto;font-size:20px;font-variant-numeric:tabular-nums;color:var(--dim)}
+.clock{margin-left:auto;font:500 20px/1 var(--num);font-variant-numeric:tabular-nums;color:var(--dim)}
 .opts{display:flex;flex-wrap:wrap;gap:16px 28px}
 .opt{display:flex;flex-direction:column;gap:6px}
 .opt .seg{align-self:flex-start}
@@ -161,17 +164,17 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:240px minmax(340px,5
 .lartist{color:var(--dim);font-size:14px;margin-top:2px}
 .lside{display:flex;align-items:center;gap:10px;flex:none}
 .lnote{padding:12px 28px;color:var(--dim);font-size:14px;border-bottom:1px solid var(--line);flex:none}
-.syncbar{padding:14px 28px;background:rgba(255,116,98,.1);border-bottom:1px solid var(--rec);display:flex;flex-direction:column;gap:10px;flex:none}
+.syncbar{padding:14px 28px;background:rgba(214,157,0,.12);border-bottom:1px solid var(--rec);display:flex;flex-direction:column;gap:10px;flex:none}
 .syncbar p{font-weight:500}
 .syncbar div{display:flex;flex-wrap:wrap;gap:8px}
 .lines{list-style:none;margin:0;padding:14px 16px 45vh;overflow:auto;flex:1;scroll-behavior:smooth}
-.ln{display:grid;grid-template-columns:52px minmax(0,1fr) auto;align-items:baseline;column-gap:12px;padding:9px 12px;border-radius:10px;cursor:pointer;color:var(--dim);font:400 clamp(21px,2vw,30px)/1.45 var(--song)}
+.ln{display:grid;grid-template-columns:52px minmax(0,1fr) auto;align-items:baseline;column-gap:12px;padding:9px 12px;border-radius:10px;cursor:pointer;color:var(--dim);font:500 clamp(21px,2vw,30px)/1.5 var(--song)}
 .ln:hover{background:var(--panel);color:var(--ink)}
-.ln.cur{color:var(--ink);font-weight:700;background:var(--raise);box-shadow:inset 4px 0 0 var(--spot)}
+.ln.cur{color:var(--ink);font-weight:700;background:var(--tint);box-shadow:inset 4px 0 0 var(--glow)}
 .ln.cur .tm{color:var(--spot)}
-.ln.armed{box-shadow:inset 0 0 0 1.5px var(--spot)}
-.ln.next{color:var(--ink);background:rgba(255,116,98,.14);box-shadow:inset 4px 0 0 var(--rec)}
-.tm{font:500 13px/1 var(--ui);font-variant-numeric:tabular-nums;color:var(--faint)}
+.ln.armed{box-shadow:inset 0 0 0 1.5px var(--glow)}
+.ln.next{color:var(--ink);background:rgba(214,157,0,.18);box-shadow:inset 4px 0 0 var(--rec)}
+.tm{font:500 13px/1 var(--num);font-variant-numeric:tabular-nums;color:var(--faint)}
 .nudge{display:flex;gap:4px}
 .nudge .btn{font:500 12px/1.2 var(--ui)}
 body.syncing .lside .btn{display:none}
@@ -196,11 +199,11 @@ body.syncing .lside .btn{display:none}
 
 <style>
 dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:0;width:min(640px,92vw);max-height:92vh}
-dialog::backdrop{background:rgba(8,6,12,.72)}
+dialog::backdrop{background:rgba(43,40,38,.55)}
 .form{padding:24px;display:flex;flex-direction:column;gap:14px}
 .form h2{margin:0;font-size:18px;font-weight:600}
 .field{display:flex;flex-direction:column;gap:6px}
-.field input,.field textarea{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;width:100%}
+.field input,.field textarea{background:var(--bg);border:1px solid var(--edge);border-radius:8px;padding:10px 12px;width:100%}
 .field textarea{min-height:220px;resize:vertical;line-height:1.6}
 .err{color:var(--rec);font-size:13px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
