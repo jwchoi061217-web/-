@@ -109,6 +109,12 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:240px minmax(340px,5
 .player-wrap iframe,#player{position:absolute;inset:0;width:100%;height:100%;border:0}
 .player-msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:28px;background:var(--panel);color:var(--dim);line-height:1.7;text-wrap:balance}
 .shield{position:absolute;inset:0}
+.extp>div{display:flex;flex-direction:column;align-items:center;gap:12px;max-width:460px}
+.extp p:first-child{color:var(--ink);font-weight:500}
+.extp .row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.extp a.btn{text-decoration:none}
+.pitchrow{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.pitchrow .btn.on{background:var(--tint);border-color:var(--glow);color:var(--spot)}
 .transport{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .transport .btn{padding:8px 12px}
 #btnPlay{min-width:92px}
@@ -122,6 +128,13 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:240px minmax(340px,5
     <div class="player-wrap">
       <div id="player"></div>
       <div class="player-msg" id="playerMsg" hidden></div>
+      <div class="player-msg extp" id="blockPanel" hidden>
+        <div>
+          <p>이 영상은 유튜브가 다른 사이트에서의 재생을 막아 둔 영상입니다.</p>
+          <p class="hint">TJ노래방, 금영노래방 공식 영상이 대표적입니다. 같은 곡의 MR이나 음원 영상 링크로 바꾸면 여기서 재생됩니다.</p>
+          <div class="row"><a class="btn primary" id="blockFind" target="_blank" rel="noopener">유튜브에서 다른 영상 찾기</a><button class="btn" id="blockEdit" type="button">링크 바꾸기</button></div>
+        </div>
+      </div>
       <div class="shield" id="shield" hidden></div>
     </div>
     <div class="transport">
@@ -141,8 +154,8 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:240px minmax(340px,5
         </div>
       </div>
       <div class="opt" id="keyOpt">
-        <span class="label">키 메모</span>
-        <div class="seg" role="group" aria-label="키 메모" id="keySeg">
+        <span class="label">키 조절</span>
+        <div class="seg" role="group" aria-label="키 조절" id="keySeg">
           <button type="button" data-key="-3">−3</button>
           <button type="button" data-key="-2">−2</button>
           <button type="button" data-key="-1">−1</button>
@@ -151,7 +164,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:240px minmax(340px,5
           <button type="button" data-key="2">+2</button>
           <button type="button" data-key="3">+3</button>
         </div>
-        <span class="hint">지금은 기록만 됩니다. 소리를 바꾸는 기능은 다음 단계에서 연결됩니다.</span>
+        <div class="pitchrow"><button class="btn sm" id="btnPitch" type="button">음 조절 켜기</button><span class="hint" id="pitchHint"></span></div>
       </div>
     </div>
     <p class="hint">단축키: 스페이스 재생·정지 · ← → 5초 이동 · ↑ ↓ 앞뒤 소절. 영상 안을 클릭했다면 화면 빈 곳을 한 번 눌러주세요.</p>
@@ -242,10 +255,849 @@ dialog::backdrop{background:rgba(43,40,38,.55)}
   </div>
 </dialog>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script type="text/plain" id="pitchSrc">
+/* 음 조절: SoundTouchJS 0.3.0 (LGPL-2.1, https://github.com/cutterbl/SoundTouchJS) */
+/*
+ * SoundTouch JS v0.3.0 audio processing library
+ * Copyright (c) Olli Parviainen
+ * Copyright (c) Ryan Berdeen
+ * Copyright (c) Jakub Fiala
+ * Copyright (c) Steve 'Cutter' Blades
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+ */
+
+class FifoSampleBuffer {
+  constructor() {
+    this._vector = new Float32Array();
+    this._position = 0;
+    this._frameCount = 0;
+  }
+  get vector() {
+    return this._vector;
+  }
+  get position() {
+    return this._position;
+  }
+  get startIndex() {
+    return this._position * 2;
+  }
+  get frameCount() {
+    return this._frameCount;
+  }
+  get endIndex() {
+    return (this._position + this._frameCount) * 2;
+  }
+  clear() {
+    this._vector.fill(0);
+    this._position = 0;
+    this._frameCount = 0;
+  }
+  put(numFrames) {
+    this._frameCount += numFrames;
+  }
+  putSamples(samples, position, numFrames = 0) {
+    position = position || 0;
+    const sourceOffset = position * 2;
+    if (!(numFrames >= 0)) {
+      numFrames = (samples.length - sourceOffset) / 2;
+    }
+    const numSamples = numFrames * 2;
+    this.ensureCapacity(numFrames + this._frameCount);
+    const destOffset = this.endIndex;
+    this.vector.set(samples.subarray(sourceOffset, sourceOffset + numSamples), destOffset);
+    this._frameCount += numFrames;
+  }
+  putBuffer(buffer, position, numFrames = 0) {
+    position = position || 0;
+    if (!(numFrames >= 0)) {
+      numFrames = buffer.frameCount - position;
+    }
+    this.putSamples(buffer.vector, buffer.position + position, numFrames);
+  }
+  receive(numFrames) {
+    if (!(numFrames >= 0) || numFrames > this._frameCount) {
+      numFrames = this.frameCount;
+    }
+    this._frameCount -= numFrames;
+    this._position += numFrames;
+  }
+  receiveSamples(output, numFrames = 0) {
+    const numSamples = numFrames * 2;
+    const sourceOffset = this.startIndex;
+    output.set(this._vector.subarray(sourceOffset, sourceOffset + numSamples));
+    this.receive(numFrames);
+  }
+  extract(output, position = 0, numFrames = 0) {
+    const sourceOffset = this.startIndex + position * 2;
+    const numSamples = numFrames * 2;
+    output.set(this._vector.subarray(sourceOffset, sourceOffset + numSamples));
+  }
+  ensureCapacity(numFrames = 0) {
+    const minLength = parseInt(numFrames * 2);
+    if (this._vector.length < minLength) {
+      const newVector = new Float32Array(minLength);
+      newVector.set(this._vector.subarray(this.startIndex, this.endIndex));
+      this._vector = newVector;
+      this._position = 0;
+    } else {
+      this.rewind();
+    }
+  }
+  ensureAdditionalCapacity(numFrames = 0) {
+    this.ensureCapacity(this._frameCount + numFrames);
+  }
+  rewind() {
+    if (this._position > 0) {
+      this._vector.set(this._vector.subarray(this.startIndex, this.endIndex));
+      this._position = 0;
+    }
+  }
+}
+
+class AbstractFifoSamplePipe {
+  constructor(createBuffers) {
+    if (createBuffers) {
+      this._inputBuffer = new FifoSampleBuffer();
+      this._outputBuffer = new FifoSampleBuffer();
+    } else {
+      this._inputBuffer = this._outputBuffer = null;
+    }
+  }
+  get inputBuffer() {
+    return this._inputBuffer;
+  }
+  set inputBuffer(inputBuffer) {
+    this._inputBuffer = inputBuffer;
+  }
+  get outputBuffer() {
+    return this._outputBuffer;
+  }
+  set outputBuffer(outputBuffer) {
+    this._outputBuffer = outputBuffer;
+  }
+  clear() {
+    this._inputBuffer.clear();
+    this._outputBuffer.clear();
+  }
+}
+
+class RateTransposer extends AbstractFifoSamplePipe {
+  constructor(createBuffers) {
+    super(createBuffers);
+    this.reset();
+    this._rate = 1;
+  }
+  set rate(rate) {
+    this._rate = rate;
+  }
+  reset() {
+    this.slopeCount = 0;
+    this.prevSampleL = 0;
+    this.prevSampleR = 0;
+  }
+  clear() {
+    super.clear();
+    this.reset();
+  }
+  clone() {
+    const result = new RateTransposer();
+    result.rate = this._rate;
+    return result;
+  }
+  process() {
+    const numFrames = this._inputBuffer.frameCount;
+    this._outputBuffer.ensureAdditionalCapacity(numFrames / this._rate + 1);
+    const numFramesOutput = this.transpose(numFrames);
+    this._inputBuffer.receive();
+    this._outputBuffer.put(numFramesOutput);
+  }
+  transpose(numFrames = 0) {
+    if (numFrames === 0) {
+      return 0;
+    }
+    const src = this._inputBuffer.vector;
+    const srcOffset = this._inputBuffer.startIndex;
+    const dest = this._outputBuffer.vector;
+    const destOffset = this._outputBuffer.endIndex;
+    let used = 0;
+    let i = 0;
+    while (this.slopeCount < 1.0) {
+      dest[destOffset + 2 * i] = (1.0 - this.slopeCount) * this.prevSampleL + this.slopeCount * src[srcOffset];
+      dest[destOffset + 2 * i + 1] = (1.0 - this.slopeCount) * this.prevSampleR + this.slopeCount * src[srcOffset + 1];
+      i = i + 1;
+      this.slopeCount += this._rate;
+    }
+    this.slopeCount -= 1.0;
+    if (numFrames !== 1) {
+      out: while (true) {
+        while (this.slopeCount > 1.0) {
+          this.slopeCount -= 1.0;
+          used = used + 1;
+          if (used >= numFrames - 1) {
+            break out;
+          }
+        }
+        const srcIndex = srcOffset + 2 * used;
+        dest[destOffset + 2 * i] = (1.0 - this.slopeCount) * src[srcIndex] + this.slopeCount * src[srcIndex + 2];
+        dest[destOffset + 2 * i + 1] = (1.0 - this.slopeCount) * src[srcIndex + 1] + this.slopeCount * src[srcIndex + 3];
+        i = i + 1;
+        this.slopeCount += this._rate;
+      }
+    }
+    this.prevSampleL = src[srcOffset + 2 * numFrames - 2];
+    this.prevSampleR = src[srcOffset + 2 * numFrames - 1];
+    return i;
+  }
+}
+
+class FilterSupport {
+  constructor(pipe) {
+    this._pipe = pipe;
+  }
+  get pipe() {
+    return this._pipe;
+  }
+  get inputBuffer() {
+    return this._pipe.inputBuffer;
+  }
+  get outputBuffer() {
+    return this._pipe.outputBuffer;
+  }
+  fillInputBuffer(
+  ) {
+    throw new Error('fillInputBuffer() not overridden');
+  }
+  fillOutputBuffer(numFrames = 0) {
+    while (this.outputBuffer.frameCount < numFrames) {
+      const numInputFrames = 8192 * 2 - this.inputBuffer.frameCount;
+      this.fillInputBuffer(numInputFrames);
+      if (this.inputBuffer.frameCount < 8192 * 2) {
+        break;
+      }
+      this._pipe.process();
+    }
+  }
+  clear() {
+    this._pipe.clear();
+  }
+}
+
+const noop = function () {
+  return;
+};
+
+class SimpleFilter extends FilterSupport {
+  constructor(sourceSound, pipe, callback = noop) {
+    super(pipe);
+    this.callback = callback;
+    this.sourceSound = sourceSound;
+    this.historyBufferSize = 22050;
+    this._sourcePosition = 0;
+    this.outputBufferPosition = 0;
+    this._position = 0;
+  }
+  get position() {
+    return this._position;
+  }
+  set position(position) {
+    if (position > this._position) {
+      throw new RangeError('New position may not be greater than current position');
+    }
+    const newOutputBufferPosition = this.outputBufferPosition - (this._position - position);
+    if (newOutputBufferPosition < 0) {
+      throw new RangeError('New position falls outside of history buffer');
+    }
+    this.outputBufferPosition = newOutputBufferPosition;
+    this._position = position;
+  }
+  get sourcePosition() {
+    return this._sourcePosition;
+  }
+  set sourcePosition(sourcePosition) {
+    this.clear();
+    this._sourcePosition = sourcePosition;
+  }
+  onEnd() {
+    this.callback();
+  }
+  fillInputBuffer(numFrames = 0) {
+    const samples = new Float32Array(numFrames * 2);
+    const numFramesExtracted = this.sourceSound.extract(samples, numFrames, this._sourcePosition);
+    this._sourcePosition += numFramesExtracted;
+    this.inputBuffer.putSamples(samples, 0, numFramesExtracted);
+  }
+  extract(target, numFrames = 0) {
+    this.fillOutputBuffer(this.outputBufferPosition + numFrames);
+    const numFramesExtracted = Math.min(numFrames, this.outputBuffer.frameCount - this.outputBufferPosition);
+    this.outputBuffer.extract(target, this.outputBufferPosition, numFramesExtracted);
+    const currentFrames = this.outputBufferPosition + numFramesExtracted;
+    this.outputBufferPosition = Math.min(this.historyBufferSize, currentFrames);
+    this.outputBuffer.receive(Math.max(currentFrames - this.historyBufferSize, 0));
+    this._position += numFramesExtracted;
+    return numFramesExtracted;
+  }
+  handleSampleData(event) {
+    this.extract(event.data, 4096);
+  }
+  clear() {
+    super.clear();
+    this.outputBufferPosition = 0;
+  }
+}
+
+const USE_AUTO_SEQUENCE_LEN = 0;
+const DEFAULT_SEQUENCE_MS = USE_AUTO_SEQUENCE_LEN;
+const USE_AUTO_SEEKWINDOW_LEN = 0;
+const DEFAULT_SEEKWINDOW_MS = USE_AUTO_SEEKWINDOW_LEN;
+const DEFAULT_OVERLAP_MS = 8;
+const _SCAN_OFFSETS = [[124, 186, 248, 310, 372, 434, 496, 558, 620, 682, 744, 806, 868, 930, 992, 1054, 1116, 1178, 1240, 1302, 1364, 1426, 1488, 0], [-100, -75, -50, -25, 25, 50, 75, 100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [-20, -15, -10, -5, 5, 10, 15, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [-4, -3, -2, -1, 1, 2, 3, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]];
+const AUTOSEQ_TEMPO_LOW = 0.25;
+const AUTOSEQ_TEMPO_TOP = 4.0;
+const AUTOSEQ_AT_MIN = 125.0;
+const AUTOSEQ_AT_MAX = 50.0;
+const AUTOSEQ_K = (AUTOSEQ_AT_MAX - AUTOSEQ_AT_MIN) / (AUTOSEQ_TEMPO_TOP - AUTOSEQ_TEMPO_LOW);
+const AUTOSEQ_C = AUTOSEQ_AT_MIN - AUTOSEQ_K * AUTOSEQ_TEMPO_LOW;
+const AUTOSEEK_AT_MIN = 25.0;
+const AUTOSEEK_AT_MAX = 15.0;
+const AUTOSEEK_K = (AUTOSEEK_AT_MAX - AUTOSEEK_AT_MIN) / (AUTOSEQ_TEMPO_TOP - AUTOSEQ_TEMPO_LOW);
+const AUTOSEEK_C = AUTOSEEK_AT_MIN - AUTOSEEK_K * AUTOSEQ_TEMPO_LOW;
+class Stretch extends AbstractFifoSamplePipe {
+  constructor(createBuffers) {
+    super(createBuffers);
+    this._quickSeek = true;
+    this.midBufferDirty = false;
+    this.midBuffer = null;
+    this.overlapLength = 0;
+    this.autoSeqSetting = true;
+    this.autoSeekSetting = true;
+    this._tempo = 1;
+    this.setParameters(44100, DEFAULT_SEQUENCE_MS, DEFAULT_SEEKWINDOW_MS, DEFAULT_OVERLAP_MS);
+  }
+  clear() {
+    super.clear();
+    this.clearMidBuffer();
+  }
+  clearMidBuffer() {
+    this.midBufferDirty = false;
+    this.midBuffer = null;
+    if (this.refMidBuffer) {
+      this.refMidBuffer.fill(0);
+    }
+    this.skipFract = 0;
+  }
+  setParameters(sampleRate, sequenceMs, seekWindowMs, overlapMs) {
+    if (sampleRate > 0) {
+      this.sampleRate = sampleRate;
+    }
+    if (overlapMs > 0) {
+      this.overlapMs = overlapMs;
+    }
+    if (sequenceMs > 0) {
+      this.sequenceMs = sequenceMs;
+      this.autoSeqSetting = false;
+    } else {
+      this.autoSeqSetting = true;
+    }
+    if (seekWindowMs > 0) {
+      this.seekWindowMs = seekWindowMs;
+      this.autoSeekSetting = false;
+    } else {
+      this.autoSeekSetting = true;
+    }
+    this.calculateSequenceParameters();
+    this.calculateOverlapLength(this.overlapMs);
+    this.tempo = this._tempo;
+  }
+  set tempo(newTempo) {
+    let intskip;
+    this._tempo = newTempo;
+    this.calculateSequenceParameters();
+    this.nominalSkip = this._tempo * (this.seekWindowLength - this.overlapLength);
+    this.skipFract = 0;
+    intskip = Math.floor(this.nominalSkip + 0.5);
+    this.sampleReq = Math.max(intskip + this.overlapLength, this.seekWindowLength) + this.seekLength;
+  }
+  get tempo() {
+    return this._tempo;
+  }
+  get inputChunkSize() {
+    return this.sampleReq;
+  }
+  get outputChunkSize() {
+    return this.overlapLength + Math.max(0, this.seekWindowLength - 2 * this.overlapLength);
+  }
+  calculateOverlapLength(overlapInMsec = 0) {
+    let newOvl;
+    newOvl = this.sampleRate * overlapInMsec / 1000;
+    newOvl = newOvl < 16 ? 16 : newOvl;
+    newOvl -= newOvl % 8;
+    this.overlapLength = newOvl;
+    this.refMidBuffer = new Float32Array(this.overlapLength * 2);
+    this.midBuffer = new Float32Array(this.overlapLength * 2);
+  }
+  checkLimits(x, mi, ma) {
+    return x < mi ? mi : x > ma ? ma : x;
+  }
+  calculateSequenceParameters() {
+    let seq;
+    let seek;
+    if (this.autoSeqSetting) {
+      seq = AUTOSEQ_C + AUTOSEQ_K * this._tempo;
+      seq = this.checkLimits(seq, AUTOSEQ_AT_MAX, AUTOSEQ_AT_MIN);
+      this.sequenceMs = Math.floor(seq + 0.5);
+    }
+    if (this.autoSeekSetting) {
+      seek = AUTOSEEK_C + AUTOSEEK_K * this._tempo;
+      seek = this.checkLimits(seek, AUTOSEEK_AT_MAX, AUTOSEEK_AT_MIN);
+      this.seekWindowMs = Math.floor(seek + 0.5);
+    }
+    this.seekWindowLength = Math.floor(this.sampleRate * this.sequenceMs / 1000);
+    this.seekLength = Math.floor(this.sampleRate * this.seekWindowMs / 1000);
+  }
+  set quickSeek(enable) {
+    this._quickSeek = enable;
+  }
+  clone() {
+    const result = new Stretch();
+    result.tempo = this._tempo;
+    result.setParameters(this.sampleRate, this.sequenceMs, this.seekWindowMs, this.overlapMs);
+    return result;
+  }
+  seekBestOverlapPosition() {
+    return this._quickSeek ? this.seekBestOverlapPositionStereoQuick() : this.seekBestOverlapPositionStereo();
+  }
+  seekBestOverlapPositionStereo() {
+    let bestOffset;
+    let bestCorrelation;
+    let correlation;
+    let i = 0;
+    this.preCalculateCorrelationReferenceStereo();
+    bestOffset = 0;
+    bestCorrelation = Number.MIN_VALUE;
+    for (; i < this.seekLength; i = i + 1) {
+      correlation = this.calculateCrossCorrelationStereo(2 * i, this.refMidBuffer);
+      if (correlation > bestCorrelation) {
+        bestCorrelation = correlation;
+        bestOffset = i;
+      }
+    }
+    return bestOffset;
+  }
+  seekBestOverlapPositionStereoQuick() {
+    let bestOffset;
+    let bestCorrelation;
+    let correlation;
+    let scanCount = 0;
+    let correlationOffset;
+    let tempOffset;
+    this.preCalculateCorrelationReferenceStereo();
+    bestCorrelation = Number.MIN_VALUE;
+    bestOffset = 0;
+    correlationOffset = 0;
+    tempOffset = 0;
+    for (; scanCount < 4; scanCount = scanCount + 1) {
+      let j = 0;
+      while (_SCAN_OFFSETS[scanCount][j]) {
+        tempOffset = correlationOffset + _SCAN_OFFSETS[scanCount][j];
+        if (tempOffset >= this.seekLength) {
+          break;
+        }
+        correlation = this.calculateCrossCorrelationStereo(2 * tempOffset, this.refMidBuffer);
+        if (correlation > bestCorrelation) {
+          bestCorrelation = correlation;
+          bestOffset = tempOffset;
+        }
+        j = j + 1;
+      }
+      correlationOffset = bestOffset;
+    }
+    return bestOffset;
+  }
+  preCalculateCorrelationReferenceStereo() {
+    let i = 0;
+    let context;
+    let temp;
+    for (; i < this.overlapLength; i = i + 1) {
+      temp = i * (this.overlapLength - i);
+      context = i * 2;
+      this.refMidBuffer[context] = this.midBuffer[context] * temp;
+      this.refMidBuffer[context + 1] = this.midBuffer[context + 1] * temp;
+    }
+  }
+  calculateCrossCorrelationStereo(mixingPosition, compare) {
+    const mixing = this._inputBuffer.vector;
+    mixingPosition += this._inputBuffer.startIndex;
+    let correlation = 0;
+    let i = 2;
+    const calcLength = 2 * this.overlapLength;
+    let mixingOffset;
+    for (; i < calcLength; i = i + 2) {
+      mixingOffset = i + mixingPosition;
+      correlation += mixing[mixingOffset] * compare[i] + mixing[mixingOffset + 1] * compare[i + 1];
+    }
+    return correlation;
+  }
+  overlap(overlapPosition) {
+    this.overlapStereo(2 * overlapPosition);
+  }
+  overlapStereo(inputPosition) {
+    const input = this._inputBuffer.vector;
+    inputPosition += this._inputBuffer.startIndex;
+    const output = this._outputBuffer.vector;
+    const outputPosition = this._outputBuffer.endIndex;
+    let i = 0;
+    let context;
+    let tempFrame;
+    const frameScale = 1 / this.overlapLength;
+    let fi;
+    let inputOffset;
+    let outputOffset;
+    for (; i < this.overlapLength; i = i + 1) {
+      tempFrame = (this.overlapLength - i) * frameScale;
+      fi = i * frameScale;
+      context = 2 * i;
+      inputOffset = context + inputPosition;
+      outputOffset = context + outputPosition;
+      output[outputOffset + 0] = input[inputOffset + 0] * fi + this.midBuffer[context + 0] * tempFrame;
+      output[outputOffset + 1] = input[inputOffset + 1] * fi + this.midBuffer[context + 1] * tempFrame;
+    }
+  }
+  process() {
+    let offset;
+    let temp;
+    let overlapSkip;
+    if (this.midBuffer === null) {
+      if (this._inputBuffer.frameCount < this.overlapLength) {
+        return;
+      }
+      this.midBuffer = new Float32Array(this.overlapLength * 2);
+      this._inputBuffer.receiveSamples(this.midBuffer, this.overlapLength);
+    }
+    while (this._inputBuffer.frameCount >= this.sampleReq) {
+      offset = this.seekBestOverlapPosition();
+      this._outputBuffer.ensureAdditionalCapacity(this.overlapLength);
+      this.overlap(Math.floor(offset));
+      this._outputBuffer.put(this.overlapLength);
+      temp = this.seekWindowLength - 2 * this.overlapLength;
+      if (temp > 0) {
+        this._outputBuffer.putBuffer(this._inputBuffer, offset + this.overlapLength, temp);
+      }
+      const start = this._inputBuffer.startIndex + 2 * (offset + this.seekWindowLength - this.overlapLength);
+      this.midBuffer.set(this._inputBuffer.vector.subarray(start, start + 2 * this.overlapLength));
+      this.skipFract += this.nominalSkip;
+      overlapSkip = Math.floor(this.skipFract);
+      this.skipFract -= overlapSkip;
+      this._inputBuffer.receive(overlapSkip);
+    }
+  }
+}
+
+const testFloatEqual = function (a, b) {
+  return (a > b ? a - b : b - a) > 1e-10;
+};
+
+class SoundTouch {
+  constructor() {
+    this.transposer = new RateTransposer(false);
+    this.stretch = new Stretch(false);
+    this._inputBuffer = new FifoSampleBuffer();
+    this._intermediateBuffer = new FifoSampleBuffer();
+    this._outputBuffer = new FifoSampleBuffer();
+    this._rate = 0;
+    this._tempo = 0;
+    this.virtualPitch = 1.0;
+    this.virtualRate = 1.0;
+    this.virtualTempo = 1.0;
+    this.calculateEffectiveRateAndTempo();
+  }
+  clear() {
+    this.transposer.clear();
+    this.stretch.clear();
+  }
+  clone() {
+    const result = new SoundTouch();
+    result.rate = this.rate;
+    result.tempo = this.tempo;
+    return result;
+  }
+  get rate() {
+    return this._rate;
+  }
+  set rate(rate) {
+    this.virtualRate = rate;
+    this.calculateEffectiveRateAndTempo();
+  }
+  set rateChange(rateChange) {
+    this._rate = 1.0 + 0.01 * rateChange;
+  }
+  get tempo() {
+    return this._tempo;
+  }
+  set tempo(tempo) {
+    this.virtualTempo = tempo;
+    this.calculateEffectiveRateAndTempo();
+  }
+  set tempoChange(tempoChange) {
+    this.tempo = 1.0 + 0.01 * tempoChange;
+  }
+  set pitch(pitch) {
+    this.virtualPitch = pitch;
+    this.calculateEffectiveRateAndTempo();
+  }
+  set pitchOctaves(pitchOctaves) {
+    this.pitch = Math.exp(0.69314718056 * pitchOctaves);
+    this.calculateEffectiveRateAndTempo();
+  }
+  set pitchSemitones(pitchSemitones) {
+    this.pitchOctaves = pitchSemitones / 12.0;
+  }
+  get inputBuffer() {
+    return this._inputBuffer;
+  }
+  get outputBuffer() {
+    return this._outputBuffer;
+  }
+  calculateEffectiveRateAndTempo() {
+    const previousTempo = this._tempo;
+    const previousRate = this._rate;
+    this._tempo = this.virtualTempo / this.virtualPitch;
+    this._rate = this.virtualRate * this.virtualPitch;
+    if (testFloatEqual(this._tempo, previousTempo)) {
+      this.stretch.tempo = this._tempo;
+    }
+    if (testFloatEqual(this._rate, previousRate)) {
+      this.transposer.rate = this._rate;
+    }
+    if (this._rate > 1.0) {
+      if (this._outputBuffer != this.transposer.outputBuffer) {
+        this.stretch.inputBuffer = this._inputBuffer;
+        this.stretch.outputBuffer = this._intermediateBuffer;
+        this.transposer.inputBuffer = this._intermediateBuffer;
+        this.transposer.outputBuffer = this._outputBuffer;
+      }
+    } else {
+      if (this._outputBuffer != this.stretch.outputBuffer) {
+        this.transposer.inputBuffer = this._inputBuffer;
+        this.transposer.outputBuffer = this._intermediateBuffer;
+        this.stretch.inputBuffer = this._intermediateBuffer;
+        this.stretch.outputBuffer = this._outputBuffer;
+      }
+    }
+  }
+  process() {
+    if (this._rate > 1.0) {
+      this.stretch.process();
+      this.transposer.process();
+    } else {
+      this.transposer.process();
+      this.stretch.process();
+    }
+  }
+}
+
+class WebAudioBufferSource {
+  constructor(buffer) {
+    this.buffer = buffer;
+    this._position = 0;
+  }
+  get dualChannel() {
+    return this.buffer.numberOfChannels > 1;
+  }
+  get position() {
+    return this._position;
+  }
+  set position(value) {
+    this._position = value;
+  }
+  extract(target, numFrames = 0, position = 0) {
+    this.position = position;
+    let left = this.buffer.getChannelData(0);
+    let right = this.dualChannel ? this.buffer.getChannelData(1) : this.buffer.getChannelData(0);
+    let i = 0;
+    for (; i < numFrames; i++) {
+      target[i * 2] = left[i + position];
+      target[i * 2 + 1] = right[i + position];
+    }
+    return Math.min(numFrames, left.length - position);
+  }
+}
+
+const getWebAudioNode = function (context, filter, sourcePositionCallback = noop, bufferSize = 4096) {
+  const node = context.createScriptProcessor(bufferSize, 2, 2);
+  const samples = new Float32Array(bufferSize * 2);
+  node.onaudioprocess = event => {
+    let left = event.outputBuffer.getChannelData(0);
+    let right = event.outputBuffer.getChannelData(1);
+    let framesExtracted = filter.extract(samples, bufferSize);
+    sourcePositionCallback(filter.sourcePosition);
+    if (framesExtracted === 0) {
+      filter.onEnd();
+    }
+    let i = 0;
+    for (; i < framesExtracted; i++) {
+      left[i] = samples[i * 2];
+      right[i] = samples[i * 2 + 1];
+    }
+  };
+  return node;
+};
+
+const pad = function (n, width, z) {
+  z = z || '0';
+  n = n + '';
+  return n.length >= width ? n : new Array(width - n.length + 1).join(z) + n;
+};
+const minsSecs = function (secs) {
+  const mins = Math.floor(secs / 60);
+  const seconds = secs - mins * 60;
+  return `${mins}:${pad(parseInt(seconds), 2)}`;
+};
+
+const onUpdate = function (sourcePosition) {
+  const currentTimePlayed = this.timePlayed;
+  const sampleRate = this.sampleRate;
+  this.sourcePosition = sourcePosition;
+  this.timePlayed = sourcePosition / sampleRate;
+  if (currentTimePlayed !== this.timePlayed) {
+    const timePlayed = new CustomEvent('play', {
+      detail: {
+        timePlayed: this.timePlayed,
+        formattedTimePlayed: this.formattedTimePlayed,
+        percentagePlayed: this.percentagePlayed
+      }
+    });
+    this._node.dispatchEvent(timePlayed);
+  }
+};
+class PitchShifter {
+  constructor(context, buffer, bufferSize, onEnd = noop) {
+    this._soundtouch = new SoundTouch();
+    const source = new WebAudioBufferSource(buffer);
+    this.timePlayed = 0;
+    this.sourcePosition = 0;
+    this._filter = new SimpleFilter(source, this._soundtouch, onEnd);
+    this._node = getWebAudioNode(context, this._filter, sourcePostion => onUpdate.call(this, sourcePostion), bufferSize);
+    this.tempo = 1;
+    this.rate = 1;
+    this.duration = buffer.duration;
+    this.sampleRate = context.sampleRate;
+    this.listeners = [];
+  }
+  get formattedDuration() {
+    return minsSecs(this.duration);
+  }
+  get formattedTimePlayed() {
+    return minsSecs(this.timePlayed);
+  }
+  get percentagePlayed() {
+    return 100 * this._filter.sourcePosition / (this.duration * this.sampleRate);
+  }
+  set percentagePlayed(perc) {
+    this._filter.sourcePosition = parseInt(perc * this.duration * this.sampleRate);
+    this.sourcePosition = this._filter.sourcePosition;
+    this.timePlayed = this.sourcePosition / this.sampleRate;
+  }
+  get node() {
+    return this._node;
+  }
+  set pitch(pitch) {
+    this._soundtouch.pitch = pitch;
+  }
+  set pitchSemitones(semitone) {
+    this._soundtouch.pitchSemitones = semitone;
+  }
+  set rate(rate) {
+    this._soundtouch.rate = rate;
+  }
+  set tempo(tempo) {
+    this._soundtouch.tempo = tempo;
+  }
+  connect(toNode) {
+    this._node.connect(toNode);
+  }
+  disconnect() {
+    this._node.disconnect();
+  }
+  on(eventName, cb) {
+    this.listeners.push({
+      name: eventName,
+      cb: cb
+    });
+    this._node.addEventListener(eventName, event => cb(event.detail));
+  }
+  off(eventName = null) {
+    let listeners = this.listeners;
+    if (eventName) {
+      listeners = listeners.filter(e => e.name === eventName);
+    }
+    listeners.forEach(e => {
+      this._node.removeEventListener(e.name, event => e.cb(event.detail));
+    });
+  }
+}
+
+class LessonPitch extends AudioWorkletProcessor{
+  constructor(o){
+    super();
+    this.semi=0;this.st=new SoundTouch();this.primed=false;
+    this.inb=new Float32Array(256);this.outb=new Float32Array(256);
+    var s=o&&o.processorOptions&&o.processorOptions.semitones;
+    if(typeof s==='number')this.setSemi(s);
+    this.port.onmessage=(e)=>{if(e.data&&typeof e.data.semitones==='number')this.setSemi(e.data.semitones)};
+  }
+  setSemi(s){
+    s=Math.max(-12,Math.min(12,s));
+    if(s===this.semi)return;
+    this.semi=s;this.st.clear();this.st.pitchSemitones=s;this.primed=false;
+  }
+  process(inputs,outputs){
+    var inp=inputs[0],out=outputs[0],oL=out[0],oR=out[1],n=oL.length,L=inp&&inp[0],R=inp&&inp[1]?inp[1]:L,i;
+    if(this.semi===0){if(L){oL.set(L);if(oR)oR.set(R)}return true}
+    if(this.inb.length<2*n){this.inb=new Float32Array(2*n);this.outb=new Float32Array(2*n)}
+    if(L){for(i=0;i<n;i++){this.inb[2*i]=L[i];this.inb[2*i+1]=R[i]}}else this.inb.fill(0);
+    this.st.inputBuffer.putSamples(this.inb,0,n);
+    this.st.process();
+    var ob=this.st.outputBuffer;
+    if(!this.primed&&ob.frameCount>=3072)this.primed=true;
+    if(this.primed){
+      if(ob.frameCount>=n){
+        ob.receiveSamples(this.outb,n);
+        for(i=0;i<n;i++){oL[i]=this.outb[2*i];if(oR)oR[i]=this.outb[2*i+1]}
+      }else this.primed=false;
+    }
+    return true;
+  }
+}
+registerProcessor('lesson-pitch',LessonPitch);
+
+</script>
 
 <script>
 (function(){
 'use strict';
+if(location.hash==='#pitch-window'){
+  document.title='음 조절 · 닫지 마세요';
+  document.body.textContent='';
+  document.body.style.cssText='display:block;margin:0;padding:22px 24px;background:#f6f5f3;cursor:pointer;font-weight:500;font-size:16px;line-height:1.6';
+  var pa=document.createElement('p');pa.id='st';pa.style.margin='0 0 8px';pa.textContent='준비 중입니다. 큰 창에서 탭 공유를 허용해 주세요.';
+  var pb=document.createElement('p');pb.style.cssText='margin:0;font-size:13px;font-weight:400;color:#5c5752';pb.textContent='이 창이 바뀐 음으로 소리를 대신 틀어 줍니다. 레슨이 끝날 때까지 닫지 마세요.';
+  document.body.appendChild(pa);document.body.appendChild(pb);
+  document.body.addEventListener('click',function(){if(window.__resume)window.__resume()});
+  return;
+}
 var STORE='lesson-dashboard-v1';
 var REACT=0.25;
 var EXAMPLE='아리랑 아리랑 아라리요\n아리랑 고개로 넘어간다\n나를 버리고 가시는 님은\n십 리도 못 가서 발병 난다\n\n아리랑 아리랑 아라리요\n아리랑 고개로 넘어간다\n청천 하늘엔 잔별도 많고\n우리네 가슴엔 희망도 많다';
@@ -380,11 +1232,11 @@ function loadVideo(id){
   P.want=id||null;
   if(P.failed)return;
   if(!id){
-    call('stopVideo');P.loaded=null;
+    call('stopVideo');P.loaded=null;$('blockPanel').hidden=true;
     setMsg(getSong()?'이 곡에는 유튜브 링크가 없습니다. 오른쪽 위 등록을 누르고 곡을 수정해 링크를 붙여넣으세요.':'왼쪽에서 원우와 곡을 선택하세요.');
     return;
   }
-  setMsg('');
+  setMsg('');$('blockPanel').hidden=true;
   if(P.ready&&P.loaded!==id){call('cueVideoById',id);P.loaded=id}
 }
 function onState(e){
@@ -392,9 +1244,12 @@ function onState(e){
   $('btnPlay').textContent=e.data===1||e.data===3?'일시정지':'재생';
 }
 function onError(e){
-  var c=e&&e.data,msg;
-  if(c===101||c===150)msg='이 영상은 올린 사람이 다른 사이트 재생을 막아 두었습니다. 등록 화면에서 다른 영상 링크로 바꿔주세요.';
-  else if(c===100)msg='영상을 찾을 수 없습니다. 삭제됐거나 비공개 영상입니다. 링크를 확인해 주세요.';
+  var c=e&&e.data,msg,g=getSong();
+  if((c===101||c===150)&&g){
+    $('blockFind').href='https://www.youtube.com/results?search_query='+encodeURIComponent(g.title+' '+g.artist+' MR');
+    setMsg('');$('blockPanel').hidden=false;return;
+  }
+  if(c===100)msg='영상을 찾을 수 없습니다. 삭제됐거나 비공개 영상입니다. 링크를 확인해 주세요.';
   else if(c===2)msg='유튜브 링크가 올바르지 않습니다. 등록 화면에서 링크를 다시 붙여넣어 주세요.';
   else if(c===153)msg='유튜브가 이 페이지에서의 재생을 거부했습니다(오류 153). 파일을 직접 열지 말고 웹 주소(https://…)로 열어주세요.';
   else msg='영상을 재생하지 못했습니다(오류 '+c+'). 새로고침하거나 다른 영상 링크로 바꿔주세요.';
@@ -513,6 +1368,92 @@ function finishSync(){
   save();renderAll();
 }
 
+/* ---------- 음 조절 ----------
+   이 탭의 소리를 브라우저의 탭 공유로 받아 음높이만 바꾼 뒤, 작은 창에서 대신 틀어 준다.
+   (탭 안의 유튜브 소리는 페이지가 직접 만질 수 없어서 이 방식만 가능하다.) */
+var pitch={on:false,busy:false,stream:null,ctx:null,node:null,win:null,timer:0};
+function pitchUi(){
+  var b=$('btnPitch');
+  b.textContent=pitch.on?'음 조절 끄기':(pitch.busy?'허용을 기다리는 중…':'음 조절 켜기');
+  b.classList.toggle('on',pitch.on);
+  $('pitchHint').textContent=pitch.on?'켜짐. 버튼을 누르면 바로 음이 바뀝니다. 작은 음 조절 창은 닫지 마세요.':(pitch.busy?'큰 창에 뜬 탭 공유 요청에서 허용을 눌러주세요.':'켜면 버튼대로 실제 소리가 바뀝니다. 꺼져 있으면 숫자만 기록됩니다.');
+}
+function pitchSet(){
+  if(!pitch.on||!pitch.node)return;
+  var g=getSong();
+  try{pitch.node.port.postMessage({semitones:g?g.key:0})}catch(e){}
+  pitchWinUi();
+}
+function pitchWinUi(){
+  var w=pitch.win;if(!w||w.closed)return;
+  try{
+    var d=w.document,g=getSong(),k=g?g.key:0,run=pitch.ctx&&pitch.ctx.state==='running';
+    d.getElementById('st').textContent=!pitch.on?'준비 중입니다. 큰 창에서 탭 공유를 허용해 주세요.':(run?'음 조절 중 · '+(k?(k>0?'+':'−')+Math.abs(k)+'키':'원키'):'여기를 한 번 클릭하면 소리가 켜집니다.');
+    d.getElementById('st').style.color=pitch.on&&!run?'#b45309':'#2b2826';
+  }catch(e){}
+}
+function pitchOff(msg){
+  clearInterval(pitch.timer);
+  try{if(pitch.stream)pitch.stream.getTracks().forEach(function(t){t.stop()})}catch(e){}
+  try{if(pitch.ctx)pitch.ctx.close()}catch(e){}
+  try{if(pitch.win&&!pitch.win.closed)pitch.win.close()}catch(e){}
+  pitch={on:false,busy:false,stream:null,ctx:null,node:null,win:null,timer:0};
+  pitchUi();if(msg)toast(msg);
+}
+function pitchOn(){
+  var md=navigator.mediaDevices;
+  if(!md||!md.getDisplayMedia||!window.AudioWorkletNode){toast('이 브라우저에서는 음 조절을 쓸 수 없습니다. 컴퓨터의 크롬에서 열어주세요.');return}
+  var req;
+  try{req=md.getDisplayMedia({video:true,audio:{suppressLocalAudioPlayback:true,echoCancellation:false,noiseSuppression:false,autoGainControl:false},preferCurrentTab:true,selfBrowserSurface:'include',systemAudio:'exclude',surfaceSwitching:'exclude'})}
+  catch(e){toast('탭 공유를 시작하지 못했습니다. 크롬에서 다시 시도해 주세요.');return}
+  var w=window.open(location.href.split('#')[0]+'#pitch-window','lessonPitchOut','popup=yes,width=440,height=210,left=60,top=60');
+  if(!w){
+    req.then(function(st){st.getTracks().forEach(function(t){t.stop()})},function(){});
+    toast('작은 창을 열지 못했습니다. 주소창 오른쪽의 팝업 차단 표시를 눌러 이 사이트의 팝업을 허용한 뒤 다시 눌러주세요.');return;
+  }
+  pitch.busy=true;pitch.win=w;pitchUi();
+  var ready=new Promise(function(res,rej){
+    var n=0;(function chk(){
+      try{if(w.closed)return rej(new Error('closed'));if(w.location.hash==='#pitch-window'&&w.document.readyState==='complete'&&w.document.getElementById('st'))return res()}catch(e){}
+      if(++n>150)return rej(new Error('winload'));
+      setTimeout(chk,100);
+    })();
+  });
+  req.then(function(stream){
+    pitch.stream=stream;
+    var at=stream.getAudioTracks()[0];
+    if(!at)throw new Error('noaudio');
+    var set=at.getSettings?at.getSettings():{};
+    if(set.suppressLocalAudioPlayback!==true)throw new Error('nosuppress');
+    stream.getVideoTracks().forEach(function(t){t.stop()});
+    at.addEventListener('ended',function(){if(pitch.on||pitch.busy)pitchOff('탭 공유가 끝나 음 조절을 껐습니다.')});
+    return ready;
+  }).then(function(){
+    var stream=pitch.stream;
+    var ctx=new w.AudioContext({latencyHint:'interactive'});pitch.ctx=ctx;
+    w.__resume=function(){ctx.resume()};
+    var url=URL.createObjectURL(new Blob([$('pitchSrc').textContent],{type:'text/javascript'}));
+    return ctx.audioWorklet.addModule(url).then(function(){
+      URL.revokeObjectURL(url);
+      var g=getSong();
+      var node=new w.AudioWorkletNode(ctx,'lesson-pitch',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[2],processorOptions:{semitones:g?g.key:0}});
+      ctx.createMediaStreamSource(stream).connect(node);node.connect(ctx.destination);
+      pitch.node=node;pitch.on=true;pitch.busy=false;pitchUi();
+      w.__lesson={ctx:ctx,node:node};
+      ctx.resume();
+      pitch.timer=setInterval(function(){
+        if(!pitch.win||pitch.win.closed){pitchOff('음 조절 창이 닫혀 음 조절을 껐습니다.');return}
+        pitchWinUi();
+      },500);
+    });
+  }).catch(function(e){
+    try{console.warn('[음 조절]',e&&e.name,e&&e.message)}catch(x){}
+    var m=e&&(e.message==='closed'||e.message==='winload')?'음 조절 창이 열리지 않아 켜지 못했습니다. 다시 눌러주세요.':e&&e.message==='noaudio'?'소리가 함께 공유되지 않았습니다. 공유 요청에서 탭 오디오 공유를 켠 채로 다시 허용해 주세요.':(e&&e.message==='nosuppress'?'이 브라우저는 원래 소리를 끄지 못해 음 조절을 쓸 수 없습니다. 컴퓨터의 크롬에서 열어주세요.':'탭 공유를 허용해야 음 조절이 켜집니다.');
+    pitchOff(m);
+  });
+}
+window.addEventListener('pagehide',function(){if(pitch.on||pitch.busy)pitchOff()});
+
 /* ---------- 화면 그리기 ---------- */
 function renderRail(){
   var rail=$('rail'),m0=getMember();rail.textContent='';
@@ -605,7 +1546,7 @@ function renderLyrics(){
   });
   if(sync.on&&lineEls[sync.idx])lineEls[sync.idx].classList.add('next');
 }
-function renderAll(){renderRail();renderStage();renderLyrics()}
+function renderAll(){renderRail();renderStage();renderLyrics();pitchSet()}
 function syncVideo(){var g=getSong();loadVideo(g?g.videoId:null)}
 function selectMember(id){
   if(sync.on)finishSync();
@@ -685,7 +1626,9 @@ $('btnBack').addEventListener('click',function(){seekBy(-5)});
 $('btnFwd').addEventListener('click',function(){seekBy(5)});
 $('btnRestart').addEventListener('click',function(){if(!needSong())return;call('seekTo',0,true);call('playVideo')});
 $('leadSeg').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;S.settings.lead=Number(b.dataset.lead);save();renderStage()});
-$('keySeg').addEventListener('click',function(e){var b=e.target.closest('button'),g=getSong();if(!b||!g)return;g.key=clampKey(b.dataset.key);save();renderStage();renderLyrics()});
+$('keySeg').addEventListener('click',function(e){var b=e.target.closest('button'),g=getSong();if(!b||!g)return;g.key=clampKey(b.dataset.key);save();renderStage();renderLyrics();pitchSet()});
+$('btnPitch').addEventListener('click',function(){this.blur();if(pitch.on||pitch.busy)pitchOff('음 조절을 껐습니다.');else pitchOn()});
+$('blockEdit').addEventListener('click',function(){var g=getSong();if(!g)return;setMode('edit');openSong(g.id);$('fUrl').focus();$('fUrl').select()});
 $('btnStamp').addEventListener('click',function(){this.blur();stamp()});
 $('btnUndo').addEventListener('click',function(){this.blur();undoStamp()});
 $('btnResync').addEventListener('click',function(){this.blur();resync()});
@@ -729,7 +1672,7 @@ setInterval(function(){
 fixSelection();
 if(!canStore)showBanner('지금은 미리보기 화면이라 등록한 내용이 창을 닫으면 사라지고 유튜브도 재생되지 않습니다. 실제 사용은 웹 주소(https://…)로 열어주세요.');
 else if(location.protocol==='file:')$('fileBanner').hidden=false;
-renderAll();syncVideo();loadApi();
+pitchUi();renderAll();syncVideo();loadApi();
 })();
 </script>
 </body>
