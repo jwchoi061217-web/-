@@ -407,14 +407,14 @@ window.onYouTubeIframeAPIReady=function(){
 function loadApi(){
   var s=document.createElement('script');
   s.src='https://www.youtube.com/iframe_api';
-  s.onerror=function(){P.failed=true;setMsg('유튜브에 연결하지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.')};
+  s.onerror=function(){P.failed=true;setMsg('유튜브를 불러오지 못했습니다. Claude 대화창 안의 미리보기나 일부 브라우저에서는 유튜브가 막혀 있습니다. 크롬 주소창에 이 대시보드의 웹 주소(https://…)를 직접 넣어 열어주세요. 크롬에서도 이 문구가 보이면 광고 차단 확장이나 회사 네트워크의 유튜브 차단을 확인해 주세요.')};
   document.head.appendChild(s);
 }
 function needSong(){
   var g=getSong();
   if(!g){toast('먼저 왼쪽에서 곡을 선택하세요.');return null}
   if(!g.videoId){toast('이 곡에는 유튜브 링크가 없습니다. 등록 화면에서 링크를 넣어주세요.');return null}
-  if(!P.ready){toast(P.failed?'유튜브에 연결하지 못했습니다. 새로고침해 주세요.':'영상을 준비하는 중입니다. 잠시 뒤 다시 눌러주세요.');return null}
+  if(!P.ready){toast(P.failed?'이 화면에서는 유튜브가 막혀 있습니다. 크롬에서 웹 주소로 열어주세요.':'영상을 준비하는 중입니다. 잠시 뒤 다시 눌러주세요.');return null}
   return g;
 }
 function togglePlay(){if(!needSong())return;if(P.state===1||P.state===3)call('pauseVideo');else call('playVideo')}
