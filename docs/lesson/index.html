@@ -66,6 +66,8 @@ body:not(.mode-edit) .edit-only{display:none!important}
   <div class="top-actions">
     <button class="btn sm edit-only" id="btnSend" type="button">맥북으로 보내기</button>
     <button class="btn sm ghost edit-only" id="btnBulk" type="button">가사 일괄 등록</button>
+    <button class="btn sm ghost edit-only" id="btnMp3" type="button">MP3 일괄 첨부</button>
+    <input type="file" id="mp3Files" accept="audio/*,.mp3,.m4a,.wav,.aac" multiple hidden>
     <button class="btn sm ghost edit-only" id="btnExport" type="button">데이터 내보내기</button>
     <button class="btn sm ghost edit-only" id="btnImport" type="button">가져오기</button>
     <input type="file" id="fileImport" accept=".json,application/json" hidden>
@@ -111,6 +113,10 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:240px minmax(340px,5
 .player-wrap iframe,#player{position:absolute;inset:0;width:100%;height:100%;border:0}
 .player-msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:28px;background:var(--panel);color:var(--dim);line-height:1.7;text-wrap:balance}
 .shield{position:absolute;inset:0}
+.audp>div{display:flex;flex-direction:column;align-items:center;gap:10px;width:min(520px,88%)}
+.audtag{font:600 12px/1 var(--num);letter-spacing:.08em;color:var(--spot);background:var(--tint);padding:5px 10px;border-radius:999px}
+.audname{font:600 18px/1.4 var(--ui);color:var(--ink);text-align:center;word-break:break-all}
+#audSeek{width:100%;accent-color:var(--spot)}
 .extp>div{display:flex;flex-direction:column;align-items:center;gap:12px;max-width:460px}
 .extp p:first-child{color:var(--ink);font-weight:500}
 .extp .row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
@@ -138,11 +144,21 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:240px minmax(340px,5
       <div class="player-msg" id="playerMsg" hidden></div>
       <div class="player-msg extp" id="blockPanel" hidden>
         <div>
-          <p>이 영상은 유튜브가 다른 사이트에서의 재생을 막아 둔 영상입니다.</p>
-          <p class="hint">TJ노래방, 금영노래방 공식 영상이 대표적입니다. 같은 곡의 MR이나 음원 영상 링크로 바꾸면 여기서 재생됩니다.</p>
-          <div class="row"><a class="btn primary" id="blockFind" target="_blank" rel="noopener">유튜브에서 다른 영상 찾기</a><button class="btn" id="blockEdit" type="button">링크 바꾸기</button></div>
+          <p id="blockTitle">이 영상은 유튜브가 다른 사이트에서의 재생을 막아 둔 영상입니다.</p>
+          <p class="hint" id="blockText"></p>
+          <div class="row"><button class="btn primary" id="blockMp3" type="button">MP3 파일 넣기</button><a class="btn" id="blockFind" target="_blank" rel="noopener">유튜브에서 다른 영상 찾기</a><button class="btn" id="blockEdit" type="button">링크 바꾸기</button></div>
         </div>
       </div>
+      <div class="player-msg audp" id="audioPanel" hidden>
+        <div>
+          <p class="audtag">MP3</p>
+          <p class="audname" id="audName"></p>
+          <input type="range" id="audSeek" min="0" max="1000" step="1" value="0" aria-label="재생 위치">
+          <p class="hint">키 버튼을 누르면 바로 음이 바뀝니다.</p>
+        </div>
+      </div>
+      <audio id="aud" preload="auto" hidden></audio>
+      <input type="file" id="quickAud" accept="audio/*,.mp3,.m4a,.wav,.aac" hidden>
       <div class="shield" id="shield" hidden></div>
     </div>
     <div class="transport">
@@ -187,7 +203,8 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:240px minmax(340px,5
           <button type="button" data-key="2">+2</button>
           <button type="button" data-key="3">+3</button>
         </div>
-        <div class="pitchrow"><button class="btn sm" id="btnPitch" type="button">음 조절 켜기</button><span class="hint" id="pitchHint"></span></div>
+        <div class="pitchrow" id="pitchRow"><button class="btn sm" id="btnPitch" type="button">음 조절 켜기</button><span class="hint" id="pitchHint"></span></div>
+        <p class="hint" id="pitchAud" hidden>MP3로 재생하는 곡은 키 버튼만 누르면 바로 음이 바뀝니다.</p>
       </div>
     </div>
     <div class="memo" id="memoOpt" hidden>
@@ -266,6 +283,14 @@ dialog.wide{width:min(820px,94vw)}
 .brow .has.ok{color:var(--spot);font-weight:500}
 #bulkText{min-height:240px}
 #bulkPreview.bad{color:var(--rec)}
+.audrow{display:flex;align-items:center;gap:8px}
+#fAudName{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim);font-size:14px}
+.mrow{display:grid;grid-template-columns:minmax(0,1fr) 16px minmax(0,1fr);align-items:center;gap:10px;padding:7px 12px;border-top:1px solid var(--line);font-size:14px}
+.mrow:first-child{border-top:0}
+.mrow .fn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mrow .arr{color:var(--faint)}
+.mrow select{font:inherit;padding:6px 8px;border:1px solid var(--edge);border-radius:8px;background:var(--bg);color:var(--ink);min-width:0;width:100%}
+#mp3Note.bad{color:var(--rec)}
 #sendLink{font:400 13px/1.4 var(--num);color:var(--dim)}
 #sendSummary{color:var(--dim)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -289,6 +314,10 @@ dialog.wide{width:min(820px,94vw)}
       <div class="field"><label class="label" for="fArtist">가수</label><input id="fArtist" autocomplete="off"></div>
     </div>
     <div class="field"><label class="label" for="fUrl">유튜브 링크</label><input id="fUrl" autocomplete="off" placeholder="https://www.youtube.com/watch?v=…"></div>
+    <div class="field"><span class="label">MP3 파일 (넣으면 유튜브 영상 대신 이 파일로 재생합니다)</span>
+      <div class="audrow"><span id="fAudName">없음</span><button class="btn sm" id="fAudPick" type="button">파일 고르기</button><button class="btn sm ghost" id="fAudDel" type="button">빼기</button></div>
+      <input type="file" id="fAudFile" accept="audio/*,.mp3,.m4a,.wav,.aac" hidden>
+    </div>
     <div class="field"><div class="lbrow"><label class="label" for="fLyrics">가사 (한 줄에 한 소절, 빈 줄로 절을 나눕니다)</label><a class="naver" id="fNaver" target="_blank" rel="noopener">네이버에서 가사 찾기 ↗</a></div><textarea id="fLyrics" spellcheck="false"></textarea></div>
     <p class="err" id="fErr" hidden></p>
     <div class="factions">
@@ -306,6 +335,15 @@ dialog.wide{width:min(820px,94vw)}
     <div class="field"><textarea id="bulkText" spellcheck="false" placeholder="# 사랑한 후에 - 전인권&#10;(여기에 가사)&#10;&#10;# 형 - 노라조&#10;(여기에 가사)"></textarea></div>
     <p class="hint" id="bulkPreview"></p>
     <div class="factions"><span></span><div><button class="btn" id="bulkClose" type="button">닫기</button><button class="btn primary" id="bulkApply" type="button">가사 넣기</button></div></div>
+  </div>
+</dialog>
+<dialog id="mp3Dlg" class="wide" aria-labelledby="mp3Title">
+  <div class="form">
+    <h2 id="mp3Title">MP3 일괄 첨부</h2>
+    <p class="hint">파일 이름에 곡명이 들어 있으면 그 곡에 자동으로 붙입니다. 못 찾은 파일은 오른쪽에서 곡을 골라 주세요. MP3는 이 컴퓨터의 브라우저에만 저장되고, 맥북으로 보내기 링크에는 담기지 않습니다.</p>
+    <div class="bulklist" id="mp3List"></div>
+    <p class="hint" id="mp3Note"></p>
+    <div class="factions"><button class="btn" id="mp3More" type="button">파일 더 고르기</button><div><button class="btn" id="mp3Close" type="button">닫기</button><button class="btn primary" id="mp3Apply" type="button">넣기</button></div></div>
   </div>
 </dialog>
 <dialog id="sendDlg" aria-labelledby="sendTitle">
@@ -1241,7 +1279,7 @@ function normalize(d){
         return {text:String(l&&l.text||''),t:t};
       });
       var url=String(g.url||'');
-      mm.songs.push({id:String(g.id||uid()),example:!!g.example,title:String(g.title||'제목 없음').slice(0,120),artist:String(g.artist||'').slice(0,120),url:url,videoId:parseVideoId(url),key:clampKey(g.key),lines:lines,memo:String(g.memo||'').slice(0,4000)});
+      mm.songs.push({id:String(g.id||uid()),example:!!g.example,title:String(g.title||'제목 없음').slice(0,120),artist:String(g.artist||'').slice(0,120),url:url,videoId:parseVideoId(url),key:clampKey(g.key),lines:lines,memo:String(g.memo||'').slice(0,4000),audio:g.audio&&typeof g.audio==='object'&&g.audio.name?{name:String(g.audio.name).slice(0,200),size:Number(g.audio.size)||0}:null});
     });
     s.members.push(mm);
   });
@@ -1295,21 +1333,49 @@ $('cNo').addEventListener('click',function(){confirmCb=null;$('confirmDlg').clos
 $('cYes').addEventListener('click',function(){var cb=confirmCb;confirmCb=null;$('confirmDlg').close();if(cb)cb()});
 
 /* ---------- 유튜브 ---------- */
-function call(name){
+/* 재생 소스: 'yt' = 유튜브, 'audio' = 이 브라우저에 저장된 MP3. call()이 지금 소스로 보낸다 */
+var SRC='yt';
+function ytCall(name){
   if(P.ready&&P.obj&&typeof P.obj[name]==='function')return P.obj[name].apply(P.obj,[].slice.call(arguments,1));
 }
+function audCall(name,a){
+  var el=A.el;
+  if(name==='playVideo'){audioGraph();var pr=el.play();if(pr&&pr.catch)pr.catch(function(){});return}
+  if(name==='pauseVideo'||name==='stopVideo'){el.pause();return}
+  if(name==='seekTo'){var d=isFinite(el.duration)?el.duration:Infinity;try{el.currentTime=Math.max(0,Math.min(a[0],d))}catch(e){}return}
+  if(name==='getCurrentTime')return el.currentTime||0;
+  if(name==='getDuration')return isFinite(el.duration)?el.duration:0;
+  if(name==='getPlaybackRate')return el.playbackRate||1;
+  if(name==='setPlaybackRate'){el.defaultPlaybackRate=a[0];el.playbackRate=a[0];return}
+}
+function call(name){
+  var args=[].slice.call(arguments,1);
+  if(SRC==='audio')return audCall(name,args);
+  return ytCall.apply(null,[name].concat(args));
+}
+function srcReady(){return SRC==='audio'?A.ready:P.ready}
 function now(){var t=call('getCurrentTime');return typeof t==='number'&&isFinite(t)?t:0}
 function setMsg(text){var m=$('playerMsg');m.textContent=text||'';m.hidden=!text}
 function loadVideo(id){
+  if(SRC==='audio'){SRC='yt';A.el.pause();P.state=-1;$('btnPlay').textContent='재생'}
+  $('audioPanel').hidden=true;
   P.want=id||null;
   if(P.failed)return;
   if(!id){
-    call('stopVideo');P.loaded=null;$('blockPanel').hidden=true;
-    setMsg(getSong()?'이 곡에는 유튜브 링크가 없습니다. 오른쪽 위 등록을 누르고 곡을 수정해 링크를 붙여넣으세요.':'왼쪽에서 원우와 곡을 선택하세요.');
+    ytCall('stopVideo');P.loaded=null;$('blockPanel').hidden=true;
+    setMsg(getSong()?'이 곡에는 유튜브 링크나 MP3가 없습니다. 오른쪽 위 등록에서 곡을 수정해 링크를 붙여넣거나 MP3 파일을 넣어 주세요.':'왼쪽에서 원우와 곡을 선택하세요.');
     return;
   }
   setMsg('');$('blockPanel').hidden=true;
-  if(P.ready&&P.loaded!==id){call('cueVideoById',id);P.loaded=id}
+  if(P.ready&&P.loaded!==id){ytCall('cueVideoById',id);P.loaded=id}
+}
+function showBlock(kind){
+  var g=getSong(),miss=kind==='missing';
+  $('blockTitle').textContent=miss?'이 곡은 MP3로 재생하는 곡입니다.':'이 영상은 유튜브가 다른 사이트에서의 재생을 막아 둔 영상입니다.';
+  $('blockText').textContent=miss?'이 컴퓨터에는 아직 MP3 파일이 없습니다. 등록한 컴퓨터에서 쓰던 MP3 파일을 넣어 주세요.':'MP3 파일을 넣으면 영상 대신 그 파일로 재생합니다. 같은 곡의 MR이나 음원 영상 링크로 바꿔도 됩니다.';
+  $('blockFind').hidden=miss;$('blockEdit').hidden=miss;
+  if(g)$('blockFind').href='https://www.youtube.com/results?search_query='+encodeURIComponent(g.title+' '+g.artist+' MR');
+  setMsg('');$('blockPanel').hidden=false;
 }
 function onState(e){
   P.state=e.data;
@@ -1318,10 +1384,7 @@ function onState(e){
 }
 function onError(e){
   var c=e&&e.data,msg,g=getSong();
-  if((c===101||c===150)&&g){
-    $('blockFind').href='https://www.youtube.com/results?search_query='+encodeURIComponent(g.title+' '+g.artist+' MR');
-    setMsg('');$('blockPanel').hidden=false;return;
-  }
+  if((c===101||c===150)&&g){showBlock(audioMissing(g)?'missing':'blocked');return}
   if(c===100)msg='영상을 찾을 수 없습니다. 삭제됐거나 비공개 영상입니다. 링크를 확인해 주세요.';
   else if(c===2)msg='유튜브 링크가 올바르지 않습니다. 등록 화면에서 링크를 다시 붙여넣어 주세요.';
   else if(c===153)msg='유튜브가 이 페이지에서의 재생을 거부했습니다(오류 153). 파일을 직접 열지 말고 웹 주소(https://…)로 열어주세요.';
@@ -1332,8 +1395,8 @@ window.onYouTubeIframeAPIReady=function(){
   var vars={playsinline:1,rel:0};
   if(/^https?:$/.test(location.protocol))vars.origin=location.origin;
   P.obj=new YT.Player('player',{width:'100%',height:'100%',playerVars:vars,events:{
-    onReady:function(){P.ready=true;if(P.want){call('cueVideoById',P.want);P.loaded=P.want}},
-    onStateChange:onState,onError:onError}});
+    onReady:function(){P.ready=true;if(SRC==='yt'&&P.want){ytCall('cueVideoById',P.want);P.loaded=P.want}},
+    onStateChange:function(e){if(SRC==='yt')onState(e)},onError:function(e){if(SRC==='yt')onError(e)}}});
 };
 function loadApi(){
   var s=document.createElement('script');
@@ -1344,12 +1407,14 @@ function loadApi(){
 function needSong(){
   var g=getSong();
   if(!g){toast('먼저 왼쪽에서 곡을 선택하세요.');return null}
-  if(!g.videoId){toast('이 곡에는 유튜브 링크가 없습니다. 등록 화면에서 링크를 넣어주세요.');return null}
+  if(SRC==='audio'){if(!A.ready){toast('MP3를 불러오는 중입니다. 잠시 뒤 다시 눌러주세요.');return null}return g}
+  if(!g.videoId){toast(audioMissing(g)?'이 컴퓨터에는 이 곡의 MP3가 없습니다. MP3 파일을 넣어 주세요.':'이 곡에는 유튜브 링크나 MP3가 없습니다. 등록 화면에서 넣어 주세요.');return null}
   if(!P.ready){toast(P.failed?'이 화면에서는 유튜브가 막혀 있습니다. 크롬에서 웹 주소로 열어주세요.':'영상을 준비하는 중입니다. 잠시 뒤 다시 눌러주세요.');return null}
   return g;
 }
 function curRate(){return S.settings.rate||1}
 function applyRate(check){
+  if(SRC==='audio'){A.el.defaultPlaybackRate=curRate();A.el.playbackRate=curRate();return}
   if(!P.ready||!P.obj||typeof P.obj.setPlaybackRate!=='function')return;
   var r=curRate();
   if(P.obj.getPlaybackRate()!==r)call('setPlaybackRate',r);
@@ -1400,6 +1465,96 @@ function nudge(i,d){
   var tm=lineEls[i]&&lineEls[i].querySelector('.tm');if(tm)tm.textContent=fmt(g.lines[i].t);
   if(P.ready&&g.videoId){call('seekTo',Math.max(0,g.lines[i].t-1),true);call('playVideo')}
 }
+
+/* ---------- MP3: 곡별 파일을 이 브라우저(IndexedDB)에 저장해 유튜브 대신 재생 ---------- */
+var AUDDB=null,AUDMEM={},audioMeta={},audioListed=false,memWarned=false,persisted=false;
+var A={el:$('aud'),id:null,url:null,ready:false};
+var AG={ctx:null,src:null,node:null};
+function audDb(){
+  if(AUDDB)return AUDDB;
+  AUDDB=new Promise(function(res,rej){
+    try{
+      var r=indexedDB.open('lesson-dashboard-audio',1);
+      r.onupgradeneeded=function(){r.result.createObjectStore('audio',{keyPath:'id'})};
+      r.onsuccess=function(){res(r.result)};r.onerror=function(){rej(r.error)};
+    }catch(e){rej(e)}
+  });
+  return AUDDB;
+}
+function audTx(mode,fn){return audDb().then(function(db){return new Promise(function(res,rej){var tx=db.transaction('audio',mode),q=fn(tx.objectStore('audio'));tx.oncomplete=function(){res(q?q.result:undefined)};tx.onerror=tx.onabort=function(){rej(tx.error)}})})}
+function audPut(id,file){
+  var rec={id:id,name:file.name||'audio',size:file.size||0,type:file.type||'',blob:file};
+  return audTx('readwrite',function(st){return st.put(rec)}).then(function(){delete AUDMEM[id]},function(){
+    AUDMEM[id]=rec;
+    if(!memWarned){memWarned=true;toast('이 화면에서는 MP3를 저장할 수 없어 창을 닫으면 사라집니다. 크롬에서 웹 주소로 열어 넣어 주세요.')}
+  }).then(function(){
+    audioMeta[id]={name:rec.name,size:rec.size};
+    if(!persisted){persisted=true;try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}}
+  });
+}
+function audGet(id){if(AUDMEM[id])return Promise.resolve(AUDMEM[id]);return audTx('readonly',function(st){return st.get(id)}).catch(function(){return null})}
+function audDel(id){delete AUDMEM[id];delete audioMeta[id];if(A.id===id)A.id=null;return audTx('readwrite',function(st){return st.delete(id)}).catch(function(){})}
+function audList(){
+  return audTx('readonly',function(st){return st.getAll()}).then(function(all){(all||[]).forEach(function(r){audioMeta[r.id]={name:r.name,size:r.size}})},function(){}).then(function(){audioListed=true;fixAudioMeta()});
+}
+function fixAudioMeta(){
+  var ch=false;
+  allSongs().forEach(function(x){var mm=audioMeta[x.g.id];if(mm&&(!x.g.audio||x.g.audio.name!==mm.name)){x.g.audio={name:mm.name,size:mm.size};ch=true}});
+  if(ch)save();
+}
+function hasAudio(g){return !!(g&&audioMeta[g.id])}
+function audioMissing(g){return !!(g&&g.audio&&!audioMeta[g.id]&&audioListed)}
+function isAudioFile(f){return /^audio\//.test(f.type||'')||/\.(mp3|m4a|aac|wav|ogg|flac)$/i.test(f.name||'')}
+function attachAudio(g,file){
+  if(!g||!file)return Promise.resolve(false);
+  if(!isAudioFile(file)){toast(file.name+'은(는) 음악 파일이 아닙니다. MP3 파일을 골라 주세요.');return Promise.resolve(false)}
+  return audPut(g.id,file).then(function(){g.audio={name:file.name,size:file.size};if(A.id===g.id)A.id=null;save();return true});
+}
+function loadAudio(g){
+  SRC='audio';P.want=null;P.loaded=null;ytCall('stopVideo');
+  setMsg('');$('blockPanel').hidden=true;$('audioPanel').hidden=false;
+  P.state=A.el.paused?2:1;$('btnPlay').textContent=A.el.paused?'재생':'일시정지';
+  $('audName').textContent=audioMeta[g.id]?audioMeta[g.id].name:'';
+  if(A.id===g.id&&A.url){applyRate(false);return}
+  A.id=g.id;A.ready=false;A.el.pause();P.state=2;$('btnPlay').textContent='재생';
+  if(A.url){URL.revokeObjectURL(A.url);A.url=null}
+  A.el.removeAttribute('src');
+  audGet(g.id).then(function(rec){
+    if(!rec||A.id!==g.id||SRC!=='audio')return;
+    A.url=URL.createObjectURL(rec.blob);A.el.src=A.url;A.el.load();
+  });
+}
+A.el.addEventListener('loadedmetadata',function(){A.ready=true;applyRate(false)});
+A.el.addEventListener('play',function(){if(SRC==='audio')onState({data:1})});
+A.el.addEventListener('pause',function(){if(SRC==='audio')onState({data:2})});
+A.el.addEventListener('ended',function(){if(SRC==='audio')onState({data:0})});
+A.el.addEventListener('error',function(){if(SRC==='audio'&&A.el.getAttribute('src')){A.ready=false;toast('이 파일은 재생할 수 없습니다. 다른 MP3 파일을 넣어 주세요.')}});
+/* MP3는 페이지가 소리를 직접 받으므로 탭 공유 없이 같은 음높이 처리기로 바로 바꾼다 */
+function audioGraph(){
+  if(AG.ctx){if(AG.ctx.state!=='running')AG.ctx.resume();return}
+  var C=window.AudioContext||window.webkitAudioContext;if(!C)return;
+  try{
+    var ctx=new C({latencyHint:'interactive'}),src=ctx.createMediaElementSource(A.el);
+    src.connect(ctx.destination);AG.ctx=ctx;AG.src=src;
+    if(!ctx.audioWorklet)return;
+    var url=URL.createObjectURL(new Blob([$('pitchSrc').textContent],{type:'text/javascript'}));
+    ctx.audioWorklet.addModule(url).then(function(){
+      URL.revokeObjectURL(url);
+      var node=new AudioWorkletNode(ctx,'lesson-pitch',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[2],processorOptions:{semitones:0}});
+      src.disconnect();src.connect(node);node.connect(ctx.destination);AG.node=node;
+      $('audioPanel').setAttribute('data-pitch','ready');pitchSet();
+    }).catch(function(){toast('이 브라우저에서는 MP3 음 조절을 쓸 수 없습니다. 크롬에서 열어주세요.')});
+  }catch(e){}
+}
+var seekDrag=false;
+$('audSeek').addEventListener('pointerdown',function(){seekDrag=true});
+$('audSeek').addEventListener('input',function(){var d=call('getDuration');if(SRC==='audio'&&d)call('seekTo',this.value/1000*d,true)});
+$('audSeek').addEventListener('change',function(){seekDrag=false});
+$('blockMp3').addEventListener('click',function(){$('quickAud').value='';$('quickAud').click()});
+$('quickAud').addEventListener('change',function(){
+  var f=this.files&&this.files[0],g=getSong();if(!f||!g)return;
+  attachAudio(g,f).then(function(okd){if(!okd)return;renderAll();syncVideo();toast('MP3를 넣었습니다. 재생을 누르면 이 파일로 재생합니다.')});
+});
 
 /* ---------- 구간 반복 ---------- */
 function renderLoop(){
@@ -1498,9 +1653,10 @@ function pitchUi(){
   $('pitchHint').textContent=pitch.on?'켜짐. 버튼을 누르면 바로 음이 바뀝니다. 작은 음 조절 창은 닫지 마세요.':(pitch.busy?'큰 창에 뜬 탭 공유 요청에서 허용을 눌러주세요.':'켜면 버튼대로 실제 소리가 바뀝니다. 꺼져 있으면 숫자만 기록됩니다.');
 }
 function pitchSet(){
+  var g=getSong(),k=g?g.key:0,aud=SRC==='audio';
+  if(AG.node){try{AG.node.port.postMessage({semitones:aud?k:0})}catch(e){}$('audioPanel').setAttribute('data-key',String(aud?k:0))}
   if(!pitch.on||!pitch.node)return;
-  var g=getSong();
-  try{pitch.node.port.postMessage({semitones:g?g.key:0})}catch(e){}
+  try{pitch.node.port.postMessage({semitones:aud?0:k})}catch(e){}
   pitchWinUi();
 }
 function pitchWinUi(){
@@ -1599,7 +1755,7 @@ function renderRail(){
           h('button',{class:'sbtn'+(g.id===S.ui.songId?' on':''),type:'button',title:label,onclick:function(){selectSong(g.id)}},
             h('span',{class:'dot '+st.kind,'aria-hidden':'true'}),
             h('span',{class:'stitle',text:g.title}),
-            (g.artist||g.memo)?h('span',{class:'sartist',text:[g.artist,g.memo?'메모 있음':''].filter(Boolean).join(' · ')}):null),
+            (g.artist||g.memo||g.audio||hasAudio(g))?h('span',{class:'sartist',text:[g.artist,hasAudio(g)?'MP3':(g.audio?'MP3 없음':''),g.memo?'메모 있음':''].filter(Boolean).join(' · ')}):null),
           h('button',{class:'btn sm ghost edit-only',type:'button','aria-label':g.title+' 수정',onclick:function(){openSong(g.id)}},'수정')));
       });
       list.appendChild(h('div',{class:'mact edit-only'},
@@ -1607,7 +1763,7 @@ function renderRail(){
         h('button',{class:'btn sm ghost',type:'button',onclick:function(){renaming=true;renderRail()}},'이름 변경'),
         h('button',{class:'btn sm ghost',type:'button',onclick:function(){
           confirmBox(m.name+' 원우와 등록된 곡 '+m.songs.length+'개를 삭제합니다. 되돌릴 수 없습니다.',function(){
-            S.members=S.members.filter(function(x){return x.id!==m.id});fixSelection();save();renderAll();syncVideo()});
+            m.songs.forEach(function(x){audDel(x.id)});S.members=S.members.filter(function(x){return x.id!==m.id});fixSelection();save();renderAll();syncVideo()});
         }},'원우 삭제')));
       box.appendChild(list);
     }
@@ -1622,6 +1778,7 @@ function renderStage(){
   if(m){now.appendChild(h('b',{text:m.name}));if(g)now.appendChild(document.createTextNode(' · '+g.title+(g.artist?' — '+g.artist:'')))}
   [].forEach.call($('leadSeg').children,function(b){b.setAttribute('aria-pressed',String(Number(b.dataset.lead)===S.settings.lead))});
   $('keyOpt').hidden=!g;
+  $('pitchRow').hidden=hasAudio(g);$('pitchAud').hidden=!hasAudio(g);
   [].forEach.call($('rateSeg').children,function(b){b.setAttribute('aria-pressed',String(Number(b.dataset.rate)===curRate()))});
   $('memoOpt').hidden=!g;
   if(g){
@@ -1676,7 +1833,12 @@ function renderLyrics(){
   if(loop.on&&lineEls[loop.line])lineEls[loop.line].classList.add('looping');
 }
 function renderAll(){renderRail();renderStage();renderLyrics();pitchSet()}
-function syncVideo(){var g=getSong();loopOff();loadVideo(g?g.videoId:null)}
+function syncVideo(){
+  var g=getSong();loopOff();
+  if(hasAudio(g))loadAudio(g);
+  else{loadVideo(g?g.videoId:null);if(g&&!g.videoId&&audioMissing(g))showBlock('missing')}
+  pitchSet();
+}
 function selectMember(id){
   if(sync.on)finishSync();
   renaming=false;S.ui.memberId=id;S.ui.songId=null;fixSelection();save();renderAll();syncVideo();
@@ -1700,6 +1862,7 @@ function openSong(id){
   $('fTitle').value=g?g.title:'';$('fArtist').value=g?g.artist:'';$('fUrl').value=g?g.url:'';
   $('fLyrics').value=g?linesToText(g.lines):'';
   updateNaver();
+  pendAud=null;pendDel=false;fAudShow();
   $('fErr').hidden=true;$('fDelete').hidden=!g;
   $('songDlg').showModal();$('fTitle').focus();
 }
@@ -1709,11 +1872,31 @@ function saveSong(){
   if(!title){err.textContent='곡명을 입력해 주세요.';err.hidden=false;$('fTitle').focus();return}
   if(url&&!vid){err.textContent='유튜브 링크를 알아볼 수 없습니다. 유튜브 영상 주소를 그대로 붙여넣어 주세요.';err.hidden=false;$('fUrl').focus();return}
   var g=null;m.songs.forEach(function(x){if(x.id===editingId)g=x});
-  if(!g){g={id:uid(),example:false,title:'',artist:'',url:'',videoId:'',key:0,lines:[],memo:''};m.songs.push(g)}
+  if(!g){g={id:uid(),example:false,title:'',artist:'',url:'',videoId:'',key:0,lines:[],memo:'',audio:null};m.songs.push(g)}
   g.title=title;g.artist=$('fArtist').value.trim();g.url=url;g.videoId=vid;g.example=false;
   g.lines=textToLines($('fLyrics').value,g.lines);
-  S.ui.songId=g.id;save();$('songDlg').close();renderAll();syncVideo();
+  var job=Promise.resolve();
+  if(pendAud){var pf=pendAud;job=attachAudio(g,pf)}
+  else if(pendDel){job=audDel(g.id).then(function(){g.audio=null})}
+  pendAud=null;pendDel=false;
+  S.ui.songId=g.id;save();$('songDlg').close();renderAll();
+  job.then(function(){save();renderAll();syncVideo()});
 }
+var pendAud=null,pendDel=false;
+function editingSong(){var m=getMember(),g=null;if(m&&editingId)m.songs.forEach(function(x){if(x.id===editingId)g=x});return g}
+function fAudShow(){
+  var g=editingSong(),cur=g&&audioMeta[g.id]?audioMeta[g.id].name:'';
+  $('fAudName').textContent=pendAud?pendAud.name+' (저장하면 넣습니다)':pendDel?'없음 (저장하면 뺍니다)':cur?cur:(g&&g.audio?g.audio.name+' — 이 컴퓨터에는 아직 없음':'없음');
+  $('fAudDel').hidden=pendDel||!(pendAud||cur||(g&&g.audio));
+  $('fAudPick').textContent=cur||pendAud?'다른 파일로 바꾸기':'파일 고르기';
+}
+$('fAudPick').addEventListener('click',function(){$('fAudFile').value='';$('fAudFile').click()});
+$('fAudFile').addEventListener('change',function(){
+  var f=this.files&&this.files[0];if(!f)return;
+  if(!isAudioFile(f)){toast(f.name+'은(는) 음악 파일이 아닙니다. MP3 파일을 골라 주세요.');return}
+  pendAud=f;pendDel=false;fAudShow();
+});
+$('fAudDel').addEventListener('click',function(){if(pendAud){pendAud=null}else pendDel=true;fAudShow()});
 $('fSave').addEventListener('click',saveSong);
 $('songForm').addEventListener('submit',function(e){e.preventDefault();saveSong()});
 $('songForm').addEventListener('keydown',function(e){if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();saveSong()}});
@@ -1722,7 +1905,7 @@ $('fDelete').addEventListener('click',function(){
   var m=getMember();if(!m||!editingId)return;
   var id=editingId;$('songDlg').close();
   confirmBox('이 곡과 가사, 싱크 기록을 삭제합니다. 되돌릴 수 없습니다.',function(){
-    m.songs=m.songs.filter(function(x){return x.id!==id});fixSelection();save();renderAll();syncVideo()});
+    audDel(id);m.songs=m.songs.filter(function(x){return x.id!==id});fixSelection();save();renderAll();syncVideo()});
 });
 
 /* ---------- 내보내기 · 가져오기 ---------- */
@@ -1815,6 +1998,57 @@ $('bulkApply').addEventListener('click',function(){
   save();$('bulkDlg').close();$('bulkText').value='';renderAll();
   toast(r.found.length+'곡에 가사를 넣었습니다. 곡마다 싱크 맞추기를 하면 가사 줄을 눌러 그 소절로 갈 수 있습니다.');
 });
+var mp3Rows=[];
+function matchFile(name,all){
+  var fk=nk(String(name||'').replace(/\.[^.]+$/,'')),best=null,bs=0;
+  all.forEach(function(x){
+    var t=nk(x.g.title),ak=nk(x.g.artist),mn=nk(x.m.name),hasA=ak&&fk.indexOf(ak)>=0,hasM=mn&&fk.indexOf(mn)>=0;
+    if(!t||fk.indexOf(t)<0)return;
+    if(t.length<=1&&!hasA&&!hasM)return;
+    var q=t.length*10+(hasA?3:0)+(hasM?2:0);
+    if(q>bs){bs=q;best=x}
+  });
+  return best;
+}
+function renderMp3(){
+  var box=$('mp3List'),all=allSongs();box.textContent='';
+  mp3Rows.forEach(function(r){
+    var sel=h('select',{'aria-label':r.file.name+'을 붙일 곡'});
+    sel.appendChild(h('option',{value:''},'넣지 않음'));
+    all.forEach(function(x){var o=h('option',{value:x.g.id},x.m.name+' · '+x.g.title+(audioMeta[x.g.id]?' (MP3 있음)':''));if(x.g.id===r.id)o.selected=true;sel.appendChild(o)});
+    sel.addEventListener('change',function(){r.id=this.value;renderMp3Note()});
+    box.appendChild(h('div',{class:'mrow'},h('span',{class:'fn',title:r.file.name,text:r.file.name}),h('span',{class:'arr','aria-hidden':'true',text:'→'}),sel));
+  });
+  renderMp3Note();
+}
+function renderMp3Note(){
+  var n=mp3Rows.filter(function(r){return r.id}).length,miss=mp3Rows.length-n,rp=mp3Rows.filter(function(r){return r.id&&audioMeta[r.id]}).length,el=$('mp3Note');
+  el.classList.remove('bad');
+  el.textContent='넣을 파일 '+n+'개'+(miss?' · 곡을 고르지 않은 파일 '+miss+'개는 넣지 않습니다':'')+(rp?' · '+rp+'곡은 기존 MP3를 바꿉니다':'');
+}
+$('btnMp3').addEventListener('click',function(){if(sync.on)finishSync();$('mp3Files').value='';$('mp3Files').click()});
+$('mp3More').addEventListener('click',function(){$('mp3Files').value='';$('mp3Files').click()});
+$('mp3Files').addEventListener('change',function(){
+  var files=[].slice.call(this.files||[]).filter(function(f){if(isAudioFile(f))return true;toast(f.name+'은(는) 음악 파일이 아니라 뺐습니다.');return false});
+  if(!files.length)return;
+  var all=allSongs();
+  files.forEach(function(f){var hit=matchFile(f.name,all);mp3Rows.push({file:f,id:hit?hit.g.id:''})});
+  renderMp3();if(!$('mp3Dlg').open)$('mp3Dlg').showModal();
+});
+$('mp3Close').addEventListener('click',function(){$('mp3Dlg').close()});
+$('mp3Dlg').addEventListener('close',function(){mp3Rows=[]});
+$('mp3Apply').addEventListener('click',function(){
+  var byId={},map={},ids;
+  mp3Rows.forEach(function(r){if(r.id)byId[r.id]=r.file});
+  ids=Object.keys(byId);
+  if(!ids.length){$('mp3Note').textContent='넣을 파일이 없습니다. 파일마다 붙일 곡을 골라 주세요.';$('mp3Note').classList.add('bad');return}
+  allSongs().forEach(function(x){map[x.g.id]=x.g});
+  this.disabled=true;var btn=this;
+  ids.reduce(function(pr,id){return pr.then(function(){return attachAudio(map[id],byId[id])})},Promise.resolve()).then(function(){
+    btn.disabled=false;$('mp3Dlg').close();save();renderAll();syncVideo();
+    toast(ids.length+'곡에 MP3를 넣었습니다. 이 곡들은 유튜브 대신 MP3로 재생합니다.');
+  });
+});
 function updateNaver(){$('fNaver').href=naverUrl($('fTitle').value.trim(),$('fArtist').value.trim())}
 $('fTitle').addEventListener('input',updateNaver);
 $('fArtist').addEventListener('input',updateNaver);
@@ -1833,13 +2067,13 @@ function unpackData(code){
   var p=kind==='z'?streamBytes(bytes,new DecompressionStream('deflate-raw')):(kind==='j'?Promise.resolve(bytes):Promise.reject(new Error('kind')));
   return p.then(function(b){return normalize(JSON.parse(new TextDecoder().decode(b)))});
 }
-function countSongs(st){var n=0,l=0,v=0;st.members.forEach(function(m){m.songs.forEach(function(g){n++;if(g.videoId)v++;if(g.lines.some(function(x){return x.text}))l++})});return {songs:n,video:v,lyrics:l}}
+function countSongs(st){var n=0,l=0,v=0,au=0;st.members.forEach(function(m){m.songs.forEach(function(g){n++;if(g.videoId)v++;if(g.audio)au++;if(g.lines.some(function(x){return x.text}))l++})});return {songs:n,video:v,lyrics:l,audio:au}}
 $('btnSend').addEventListener('click',function(){
   if(sync.on)finishSync();
   packData().then(function(code){
     var url=location.origin+location.pathname+'#import='+code,c=countSongs(S);
     $('sendLink').value=url;
-    $('sendSummary').textContent='원우 '+S.members.length+'명 · 곡 '+c.songs+'개 (영상 링크 '+c.video+'개, 가사 '+c.lyrics+'곡)';
+    $('sendSummary').textContent='원우 '+S.members.length+'명 · 곡 '+c.songs+'개 (영상 링크 '+c.video+'개, 가사 '+c.lyrics+'곡)'+(c.audio?'. MP3 '+c.audio+'곡은 파일이 커서 링크에 담기지 않습니다. 맥북에서도 MP3 일괄 첨부로 같은 파일을 넣어 주세요.':'');
     $('sendDlg').showModal();$('sendLink').select();
   },function(){toast('링크를 만들지 못했습니다. 데이터 내보내기로 파일을 옮겨 주세요.')});
 });
@@ -1856,9 +2090,9 @@ function receiveFromLink(){
   unpackData(h.slice(8)).then(function(st){
     if(!st||!st.members.length)throw new Error('empty');
     var c=countSongs(st);
-    confirmBox('보내온 등록 내용을 이 브라우저에 불러올까요? 원우 '+st.members.length+'명 · 곡 '+c.songs+'개 (영상 링크 '+c.video+'개, 가사 '+c.lyrics+'곡). 이 브라우저에 있던 등록 내용은 이 내용으로 바뀝니다.',function(){
+    confirmBox('보내온 등록 내용을 이 브라우저에 불러올까요? 원우 '+st.members.length+'명 · 곡 '+c.songs+'개 (영상 링크 '+c.video+'개, 가사 '+c.lyrics+'곡). 이 브라우저에 있던 등록 내용은 이 내용으로 바뀝니다.'+(c.audio?' MP3로 재생하는 곡 '+c.audio+'개는 이 컴퓨터에서 MP3 일괄 첨부로 파일을 넣어야 합니다.':''),function(){
       st.ui.mode='lesson';st.ui.memberId=null;st.ui.songId=null;
-      S=st;fixSelection();save();renderAll();syncVideo();toast('불러왔습니다. 왼쪽에서 원우를 눌러 시작하세요.');
+      S=st;fixSelection();fixAudioMeta();save();renderAll();syncVideo();toast('불러왔습니다. 왼쪽에서 원우를 눌러 시작하세요.');
     });
     clear();
   }).catch(function(){clear();toast('링크가 잘렸거나 손상돼 불러오지 못했습니다. 보낸 쪽에서 링크를 다시 만들어 주세요.')});
@@ -1892,7 +2126,7 @@ $('btnDone').addEventListener('click',finishSync);
 
 function typing(e){
   var t=e.target,tag=t&&t.tagName;
-  return /^(INPUT|TEXTAREA|SELECT)$/.test(tag||'')||(t&&t.isContentEditable)||$('songDlg').open||$('confirmDlg').open||$('sendDlg').open||$('bulkDlg').open;
+  return /^(INPUT|TEXTAREA|SELECT)$/.test(tag||'')||(t&&t.isContentEditable)||$('songDlg').open||$('confirmDlg').open||$('sendDlg').open||$('bulkDlg').open||$('mp3Dlg').open;
 }
 document.addEventListener('keydown',function(e){
   if(typing(e)||e.metaKey||e.ctrlKey||e.altKey)return;
@@ -1917,8 +2151,9 @@ document.addEventListener('keydown',function(e){
 document.addEventListener('keyup',function(e){if(sync.on&&e.code==='Space'&&!typing(e))e.preventDefault()});
 
 setInterval(function(){
-  if(!P.ready)return;
+  if(!srcReady())return;
   var t=now(),d=call('getDuration');
+  if(SRC==='audio'&&!seekDrag)$('audSeek').value=d?Math.round(t/d*1000):0;
   $('clock').textContent=fmt(t)+' / '+fmt(typeof d==='number'&&isFinite(d)?d:0);
   if(loop.on&&!sync.on&&loop.b!=null&&t>=loop.b-0.05){call('seekTo',loop.a,true);t=loop.a}
   var g=getSong();if(!g||sync.on)return;
@@ -1931,6 +2166,7 @@ fixSelection();
 if(!canStore)showBanner('지금은 미리보기 화면이라 등록한 내용이 창을 닫으면 사라지고 유튜브도 재생되지 않습니다. 실제 사용은 웹 주소(https://…)로 열어주세요.');
 else if(location.protocol==='file:')$('fileBanner').hidden=false;
 pitchUi();renderAll();syncVideo();loadApi();receiveFromLink();renderLoop();
+audList().then(function(){renderAll();syncVideo()});
 window.addEventListener('hashchange',receiveFromLink);
 })();
 </script>
