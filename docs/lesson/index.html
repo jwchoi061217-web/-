@@ -64,6 +64,7 @@ body:not(.mode-edit) .edit-only{display:none!important}
   <div class="brand"><i aria-hidden="true"></i>레슨 대시보드</div>
   <div class="now" id="nowTitle"></div>
   <div class="top-actions">
+    <button class="btn sm edit-only" id="btnSend" type="button">맥북으로 보내기</button>
     <button class="btn sm ghost edit-only" id="btnExport" type="button">데이터 내보내기</button>
     <button class="btn sm ghost edit-only" id="btnImport" type="button">가져오기</button>
     <input type="file" id="fileImport" accept=".json,application/json" hidden>
@@ -219,6 +220,8 @@ dialog::backdrop{background:rgba(43,40,38,.55)}
 .field input,.field textarea{background:var(--bg);border:1px solid var(--edge);border-radius:8px;padding:10px 12px;width:100%}
 .field textarea{min-height:220px;resize:vertical;line-height:1.6}
 .err{color:var(--rec);font-size:13px}
+#sendLink{font:400 13px/1.4 var(--num);color:var(--dim)}
+#sendSummary{color:var(--dim)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .factions{display:flex;justify-content:space-between;gap:8px;margin-top:4px}
 .factions div{display:flex;gap:8px}
@@ -247,6 +250,15 @@ dialog::backdrop{background:rgba(43,40,38,.55)}
       <div><button class="btn" id="fCancel" type="button">취소</button><button class="btn primary" id="fSave" type="button">저장</button></div>
     </div>
   </form>
+</dialog>
+<dialog id="sendDlg" aria-labelledby="sendTitle">
+  <div class="form">
+    <h2 id="sendTitle">맥북으로 보내기</h2>
+    <p id="sendSummary"></p>
+    <div class="field"><label class="label" for="sendLink">이 링크를 맥북 크롬에서 열면 지금 등록된 내용이 그대로 들어갑니다</label><input id="sendLink" readonly></div>
+    <p class="hint">카톡 '나에게 보내기'나 메일로 보낸 뒤 맥북에서 여세요. 링크 안에 원우 이름·곡·가사가 들어 있으니 다른 사람에게는 보내지 마세요. 내용을 고치면 링크를 다시 만들어야 합니다.</p>
+    <div class="factions"><span></span><div><button class="btn" id="sendClose" type="button">닫기</button><button class="btn primary" id="sendCopy" type="button">링크 복사</button></div></div>
+  </div>
 </dialog>
 <dialog id="confirmDlg" aria-labelledby="cText">
   <div class="form">
@@ -1618,6 +1630,51 @@ $('fileImport').addEventListener('change',function(){
   r.readAsText(f);
 });
 
+/* ---------- 맥북으로 보내기 (링크 #import= 안에 데이터를 담는다. 서버에는 저장되지 않는다) ---------- */
+function b64u(bytes){var s='',i;for(i=0;i<bytes.length;i+=0x8000)s+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+function unb64u(str){str=str.replace(/-/g,'+').replace(/_/g,'/');while(str.length%4)str+='=';var bin=atob(str),out=new Uint8Array(bin.length),i;for(i=0;i<bin.length;i++)out[i]=bin.charCodeAt(i);return out}
+function streamBytes(bytes,ts){return new Response(new Blob([bytes]).stream().pipeThrough(ts)).arrayBuffer().then(function(b){return new Uint8Array(b)})}
+function packData(){
+  var raw=new TextEncoder().encode(JSON.stringify({v:1,members:S.members,settings:S.settings}));
+  if(window.CompressionStream)return streamBytes(raw,new CompressionStream('deflate-raw')).then(function(z){return 'z'+b64u(z)});
+  return Promise.resolve('j'+b64u(raw));
+}
+function unpackData(code){
+  var kind=code.charAt(0),bytes=unb64u(code.slice(1));
+  var p=kind==='z'?streamBytes(bytes,new DecompressionStream('deflate-raw')):(kind==='j'?Promise.resolve(bytes):Promise.reject(new Error('kind')));
+  return p.then(function(b){return normalize(JSON.parse(new TextDecoder().decode(b)))});
+}
+function countSongs(st){var n=0,l=0,v=0;st.members.forEach(function(m){m.songs.forEach(function(g){n++;if(g.videoId)v++;if(g.lines.some(function(x){return x.text}))l++})});return {songs:n,video:v,lyrics:l}}
+$('btnSend').addEventListener('click',function(){
+  if(sync.on)finishSync();
+  packData().then(function(code){
+    var url=location.origin+location.pathname+'#import='+code,c=countSongs(S);
+    $('sendLink').value=url;
+    $('sendSummary').textContent='원우 '+S.members.length+'명 · 곡 '+c.songs+'개 (영상 링크 '+c.video+'개, 가사 '+c.lyrics+'곡)';
+    $('sendDlg').showModal();$('sendLink').select();
+  },function(){toast('링크를 만들지 못했습니다. 데이터 내보내기로 파일을 옮겨 주세요.')});
+});
+$('sendCopy').addEventListener('click',function(){
+  var v=$('sendLink').value;
+  var done=function(){toast('링크를 복사했습니다. 카톡이나 메일에 붙여넣어 맥북으로 보내세요.')};
+  var fail=function(){$('sendLink').focus();$('sendLink').select();toast('자동 복사가 막혀 있습니다. 링크가 선택돼 있으니 Ctrl+C(맥은 ⌘+C)로 복사하세요.')};
+  try{navigator.clipboard.writeText(v).then(done,fail)}catch(e){fail()}
+});
+$('sendClose').addEventListener('click',function(){$('sendDlg').close()});
+function receiveFromLink(){
+  var h=location.hash;if(h.indexOf('#import=')!==0)return;
+  var clear=function(){try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}};
+  unpackData(h.slice(8)).then(function(st){
+    if(!st||!st.members.length)throw new Error('empty');
+    var c=countSongs(st);
+    confirmBox('보내온 등록 내용을 이 브라우저에 불러올까요? 원우 '+st.members.length+'명 · 곡 '+c.songs+'개 (영상 링크 '+c.video+'개, 가사 '+c.lyrics+'곡). 이 브라우저에 있던 등록 내용은 이 내용으로 바뀝니다.',function(){
+      st.ui.mode='lesson';st.ui.memberId=null;st.ui.songId=null;
+      S=st;fixSelection();save();renderAll();syncVideo();toast('불러왔습니다. 왼쪽에서 원우를 눌러 시작하세요.');
+    });
+    clear();
+  }).catch(function(){clear();toast('링크가 잘렸거나 손상돼 불러오지 못했습니다. 보낸 쪽에서 링크를 다시 만들어 주세요.')});
+}
+
 /* ---------- 버튼 · 단축키 ---------- */
 $('modeLesson').addEventListener('click',function(){setMode('lesson')});
 $('modeEdit').addEventListener('click',function(){setMode('edit')});
@@ -1636,7 +1693,7 @@ $('btnDone').addEventListener('click',finishSync);
 
 function typing(e){
   var t=e.target,tag=t&&t.tagName;
-  return /^(INPUT|TEXTAREA|SELECT)$/.test(tag||'')||(t&&t.isContentEditable)||$('songDlg').open||$('confirmDlg').open;
+  return /^(INPUT|TEXTAREA|SELECT)$/.test(tag||'')||(t&&t.isContentEditable)||$('songDlg').open||$('confirmDlg').open||$('sendDlg').open;
 }
 document.addEventListener('keydown',function(e){
   if(typing(e)||e.metaKey||e.ctrlKey||e.altKey)return;
@@ -1672,7 +1729,8 @@ setInterval(function(){
 fixSelection();
 if(!canStore)showBanner('지금은 미리보기 화면이라 등록한 내용이 창을 닫으면 사라지고 유튜브도 재생되지 않습니다. 실제 사용은 웹 주소(https://…)로 열어주세요.');
 else if(location.protocol==='file:')$('fileBanner').hidden=false;
-pitchUi();renderAll();syncVideo();loadApi();
+pitchUi();renderAll();syncVideo();loadApi();receiveFromLink();
+window.addEventListener('hashchange',receiveFromLink);
 })();
 </script>
 </body>
