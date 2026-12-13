@@ -1551,7 +1551,11 @@ function reconcile(C){
       else{
         /* 처음 맞추는 곡: 시트 내용을 바탕으로 이 컴퓨터의 더 많은 가사·더 긴 메모·빈칸을 채워 넣고 둘 다 같게 만든다 */
         var mg=tmp,more=false;
-        if(richness(L.g)>richness(mg)){mg.lines=L.g.lines;more=true}
+        if(richness(L.g)>richness(mg)){
+          /* 싱크 시간은 그 영상에 맞춘 것이므로, 싱크까지 맞춘 쪽의 영상 링크를 함께 가져간다 */
+          if(L.g.videoId&&L.g.videoId!==mg.videoId&&L.g.lines.some(function(l){return l.text&&l.t!=null})){mg.url=L.g.url;mg.videoId=L.g.videoId}
+          mg.lines=L.g.lines;more=true;
+        }
         if((L.g.memo||'').length>(mg.memo||'').length){mg.memo=L.g.memo;more=true}
         if(!mg.videoId&&L.g.videoId){mg.url=L.g.url;mg.videoId=L.g.videoId;more=true}
         if(!mg.artist&&L.g.artist){mg.artist=L.g.artist;more=true}
@@ -2597,7 +2601,7 @@ setInterval(function(){
 },120);
 
 /* ---------- 새 버전 확인: 휴대폰·카톡 브라우저가 예전 화면을 붙들고 있으면 한 번 새로 연다 ---------- */
-var BUILD='20261213-2200';
+var BUILD='20261213-2225';
 function checkUpdate(){
   if(!/^https?:$/.test(location.protocol)||!window.fetch)return;
   fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
