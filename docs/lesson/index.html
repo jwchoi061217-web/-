@@ -1361,8 +1361,9 @@ function normalize(d){
   if(d.ui&&typeof d.ui==='object'){s.ui.memberId=d.ui.memberId||null;s.ui.songId=d.ui.songId||null;if(d.ui.mode==='edit')s.ui.mode='edit'}
   return s;
 }
+var lastRaw=null;
 function load(){
-  try{var raw=localStorage.getItem(STORE);if(raw){var s=normalize(JSON.parse(raw));if(s){if(s.settings.roster!==ROSTER_TAG){backup('명단 채우기 전');applyRoster(s)}return s}}}catch(e){}
+  try{var raw=localStorage.getItem(STORE);lastRaw=raw;if(raw){var s=normalize(JSON.parse(raw));if(s){if(s.settings.roster!==ROSTER_TAG){backup('명단 채우기 전');applyRoster(s)}return s}}}catch(e){}
   return defaultState();
 }
 var canStore=true;
@@ -1382,9 +1383,20 @@ function saveState(ok){
   el.textContent=ok?'이 브라우저에 저장됨 '+hm(new Date()):'저장 안 됨';
   el.title=ok?'등록한 내용은 이 컴퓨터의 이 브라우저에 저장됩니다. 다른 컴퓨터로 옮길 때는 맥북으로 보내기를 쓰세요.':'이 화면에서는 저장되지 않습니다. 웹 주소로 다시 열어 주세요.';
 }
+/* 다른 탭(창)이 그사이 저장했으면 그 내용을 먼저 합친 뒤 저장한다 — 탭끼리 서로 덮어쓰지 않게 */
+function adoptOther(raw,whole){
+  var o=null;try{o=normalize(JSON.parse(raw))}catch(e){}
+  if(!o)return false;
+  if(whole){S.members=o.members;S.settings.roster=o.settings.roster||S.settings.roster}
+  else mergeInto(S,o);
+  fixSelection();return true;
+}
 function save(){
   if(!canStore){saveState(false);return}
-  try{var raw=JSON.stringify(S);localStorage.setItem(STORE,raw);
+  try{var cur=localStorage.getItem(STORE);
+    if(cur&&lastRaw!==null&&cur!==lastRaw)adoptOther(cur,false);
+    otherPending=null;
+    var raw=JSON.stringify(S);localStorage.setItem(STORE,raw);lastRaw=raw;
     if(localStorage.getItem(STORE)!==raw)throw new Error('verify');
     saveState(true);
   }
@@ -2266,6 +2278,17 @@ else if(location.protocol==='file:')$('fileBanner').hidden=false;
 pitchUi();renderAll();syncVideo();loadApi();receiveFromLink();renderLoop();
 audList().then(function(){renderAll();syncVideo()});
 window.addEventListener('hashchange',receiveFromLink);
+var otherPending=null;
+function applyOther(){
+  if(!otherPending||sync.on)return;
+  var raw=otherPending;otherPending=null;
+  if(raw===lastRaw)return;
+  if(adoptOther(raw,true)){lastRaw=raw;renderAll();syncVideo();saveState(true)}
+}
+window.addEventListener('storage',function(e){
+  if(e.key!==STORE||!e.newValue)return;
+  otherPending=e.newValue;applyOther();
+});
 })();
 </script>
 </body>
