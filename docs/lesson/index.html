@@ -99,6 +99,8 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:240px minmax(340px,5
 .member.sel{background:var(--panel);box-shadow:inset 3px 0 0 var(--glow)}
 .mbtn{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;background:transparent;border:0;border-radius:10px;padding:9px 12px;text-align:left;color:var(--dim)}
 .mbtn:hover,.member.sel .mbtn{color:var(--ink)}
+.member.group .mname::before{content:'\266A';color:var(--spot);margin-right:6px;font-weight:700}
+.label-gap{margin-top:14px}
 .mname{font-weight:500;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .count{font-size:12px;color:var(--faint);flex:none}
 .minput{width:calc(100% - 20px);margin:6px 10px;background:var(--bg);border:1px solid var(--spot);border-radius:8px;padding:6px 10px}
@@ -1300,7 +1302,15 @@ function defaultState(){
       return {id:'m'+(mi+1)+'s'+(si+1),example:false,title:sr[0],artist:sr[1],url:ytUrl(sr[2]),videoId:sr[2],key:0,lines:[],memo:'',audio:null};
     })};
   });
-  return {v:1,members:members,settings:{lead:1,rate:1,roster:ROSTER_TAG},ui:{memberId:'m1',songId:'m1s1',mode:'lesson'}};
+  members.unshift({id:GROUP_ID,name:GROUP_NAME,songs:[]});
+  return {v:1,members:members,settings:{lead:1,rate:1,roster:ROSTER_TAG,group:1},ui:{memberId:'m1',songId:'m1s1',mode:'lesson'}};
+}
+/* 단체곡: 원우 목록 맨 위에 '다 같이 부르는 곡' 칸을 둔다(id g1). 원우처럼 곡을 추가·수정한다 */
+var GROUP_ID='g1',GROUP_NAME='단체곡';
+function isGroup(m){return !!m&&(m.id===GROUP_ID||normName(m.name)===normName(GROUP_NAME))}
+function ensureGroup(st){
+  if(!st.members.some(isGroup))st.members.unshift({id:freeId(st,GROUP_ID,'m'),name:GROUP_NAME,songs:[]});
+  st.settings.group=1;
 }
 function isUntouchedExample(g){return g.example&&!g.url&&!g.memo&&!g.audio&&linesToText(g.lines)===linesToText(textToLines(EXAMPLE))}
 function applyRoster(st){
@@ -1317,7 +1327,7 @@ function applyRoster(st){
       if(!g.artist){g.artist=sr[1];n++}
     });
   });
-  var order=function(m){for(var i=0;i<ROSTER.length;i++)if(normName(ROSTER[i][0])===normName(m.name))return i;return ROSTER.length};
+  var order=function(m){if(isGroup(m))return -1;for(var i=0;i<ROSTER.length;i++)if(normName(ROSTER[i][0])===normName(m.name))return i;return ROSTER.length};
   st.members=st.members.map(function(m,i){return {m:m,i:i}}).sort(function(a,b){return order(a.m)-order(b.m)||a.i-b.i}).map(function(x){return x.m});
   st.settings.roster=ROSTER_TAG;
   return n;
@@ -1367,12 +1377,13 @@ function normalize(d){
   if(d.settings&&[0,1,2].indexOf(d.settings.lead)>=0)s.settings.lead=d.settings.lead;
   s.settings.rate=d.settings&&RATES.indexOf(d.settings.rate)>=0?d.settings.rate:1;
   if(d.settings&&typeof d.settings.roster==='string')s.settings.roster=d.settings.roster.slice(0,20);
+  if(d.settings&&d.settings.group)s.settings.group=1;
   if(d.ui&&typeof d.ui==='object'){s.ui.memberId=d.ui.memberId||null;s.ui.songId=d.ui.songId||null;if(d.ui.mode==='edit')s.ui.mode='edit'}
   return s;
 }
 var lastRaw=null;
 function load(){
-  try{var raw=localStorage.getItem(STORE);lastRaw=raw;if(raw){var s=normalize(JSON.parse(raw));if(s){if(s.settings.roster!==ROSTER_TAG){backup('명단 채우기 전');applyRoster(s)}return s}}}catch(e){}
+  try{var raw=localStorage.getItem(STORE);lastRaw=raw;if(raw){var s=normalize(JSON.parse(raw));if(s){if(s.settings.roster!==ROSTER_TAG){backup('명단 채우기 전');applyRoster(s)}if(!s.settings.group)ensureGroup(s);return s}}}catch(e){}
   return defaultState();
 }
 var canStore=true;
@@ -2056,9 +2067,13 @@ window.addEventListener('pagehide',function(){if(pitch.on||pitch.busy)pitchOff()
 /* ---------- 화면 그리기 ---------- */
 function renderRail(){
   var rail=$('rail'),m0=getMember();rail.textContent='';
-  rail.appendChild(h('p',{class:'label',text:'원우 '+S.members.length+'명'}));
-  S.members.forEach(function(m){
-    var sel=m0&&m.id===m0.id,box=h('div',{class:'member'+(sel?' sel':'')});
+  var groups=S.members.filter(isGroup),people=S.members.filter(function(m){return !isGroup(m)});
+  var drawn=0;
+  groups.concat(people).forEach(function(m){
+    if(drawn===0&&groups.length)rail.appendChild(h('p',{class:'label',text:'다 같이'}));
+    if(drawn===groups.length)rail.appendChild(h('p',{class:'label'+(groups.length?' label-gap':''),text:'원우 '+people.length+'명'}));
+    drawn++;
+    var sel=m0&&m.id===m0.id,box=h('div',{class:'member'+(sel?' sel':'')+(isGroup(m)?' group':'')});
     if(sel&&renaming){
       var inp=h('input',{class:'minput',id:'renameInput',value:m.name,maxlength:'40','aria-label':'원우 이름'});
       var commit=function(){if(!renaming)return;renaming=false;var v=inp.value.trim();if(v)m.name=v;save();renderAll()};
