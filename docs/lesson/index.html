@@ -254,6 +254,15 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:240px minmax(340px,5
 .ln.looping{box-shadow:inset 0 0 0 2px var(--glow)}
 body.mode-edit .lesson-only{display:none!important}
 .nudge .btn{font:500 12px/1.2 var(--ui)}
+.ln.pick{color:var(--ink);background:var(--panel);box-shadow:inset 0 0 0 2px var(--rec)}
+.ln.pick .nudge{display:none}
+.ln.flash .tm{color:var(--rec)}
+.ltool{grid-column:1/-1;display:flex;flex-direction:column;gap:8px;margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--bg);border:1px solid var(--line);font:500 13px/1.4 var(--ui);color:var(--dim);cursor:default}
+.ltool .row{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.ltool .btn{font:500 12px/1.2 var(--ui)}
+.ltool label{font-weight:600;color:var(--ink)}
+.ltool input{width:86px;border:1px solid var(--edge);border-radius:8px;padding:5px 8px;font:500 14px/1.2 var(--num);font-variant-numeric:tabular-nums;background:var(--panel);color:var(--ink)}
+.ltool .sep{width:1px;height:20px;background:var(--line);margin:0 2px}
 body.syncing .lside .btn{display:none}
 .gap{height:18px}
 .empty{padding:48px 28px;color:var(--dim);line-height:1.8}
@@ -1639,6 +1648,7 @@ document.addEventListener('visibilitychange',function(){if(!document.hidden)clou
 setInterval(function(){if(!document.hidden&&!cloud.busy)cloudSync()},60000);
 var renaming=false,cur=-1,armed=-1,armTimer=0,lineEls=[];
 var sync={on:false,idx:-1};
+var pick=-1,pickSong=null;
 var loop={a:null,b:null,on:false,line:-1};
 var P={obj:null,ready:false,failed:false,want:null,loaded:null,state:-1};
 
@@ -1796,9 +1806,80 @@ function stepLine(dir){
 }
 function nudge(i,d){
   var g=getSong();if(!g||g.lines[i].t==null)return;
-  g.lines[i].t=Math.max(0,Math.round((g.lines[i].t+d)*100)/100);save();
-  var tm=lineEls[i]&&lineEls[i].querySelector('.tm');if(tm)tm.textContent=fmt(g.lines[i].t);
-  if(P.ready&&g.videoId){call('seekTo',Math.max(0,g.lines[i].t-1),true);call('playVideo')}
+  setLineTime(i,g.lines[i].t+d);
+  if(srcReady()&&(g.videoId||hasAudio(g))){call('seekTo',Math.max(0,g.lines[i].t-1),true);call('playVideo')}
+}
+
+/* ---------- 줄별 싱크: 등록 화면에서 줄을 눌러 그 줄 시간만 따로 맞춘다 ---------- */
+function fmt2(t){if(t==null)return '';t=Math.max(0,Math.round(t*10)/10);var m=Math.floor(t/60),s2=t-m*60;return m+':'+(s2<10?'0':'')+s2.toFixed(1)}
+function parseTime(v){
+  v=String(v||'').trim().replace(/[초s]$/,'');if(!v)return null;
+  var m=v.match(/^(\d+)\s*[:분]\s*(\d{1,2}(?:\.\d+)?)$/);if(m)return Number(m[1])*60+Number(m[2]);
+  if(/^\d+(\.\d+)?$/.test(v))return Number(v);
+  return NaN;
+}
+function pillText(st){return st.kind==='done'?'싱크 완료':(st.kind==='part'?'싱크 '+st.done+'/'+st.total+'줄':'싱크 전')}
+function updatePill(){var g=getSong(),el=$('syncPill');if(!g||!el)return;var st=syncStatus(g);el.textContent=pillText(st);el.classList.toggle('done',st.kind==='done')}
+function setLineTime(i,t){
+  var g=getSong();if(!g||!g.lines[i]||!g.lines[i].text)return;
+  g.lines[i].t=t==null?null:Math.max(0,Math.round(t*100)/100);save();
+  var li=lineEls[i];
+  if(li){var tm=li.querySelector('.tm');if(tm)tm.textContent=g.lines[i].t!=null?fmt(g.lines[i].t):'–:––';
+    var inp=li.querySelector('.ltool input');if(inp&&document.activeElement!==inp)inp.value=fmt2(g.lines[i].t);
+    li.querySelectorAll('.ltool [data-need-time]').forEach(function(b){b.disabled=g.lines[i].t==null});
+    li.classList.add('flash');setTimeout(function(){li.classList.remove('flash')},600)}
+  updatePill();renderRail();
+}
+function prevTimed(g,i){for(var k=i-1;k>=0;k--)if(g.lines[k].text&&g.lines[k].t!=null)return g.lines[k].t;return null}
+function pickClear(){
+  if(lineEls[pick]){lineEls[pick].classList.remove('pick');var tl=lineEls[pick].querySelector('.ltool');if(tl)tl.remove()}
+  pick=-1;pickSong=null;
+}
+function pickLine(i,quiet){
+  var g=getSong();if(!g||!lineEls[i])return;
+  if(i===pick&&!quiet){pickClear();return}
+  pickClear();pick=i;pickSong=g.id;
+  var li=lineEls[i],l=g.lines[i];li.classList.add('pick');
+  var B=function(text,label,fn,need){var b=h('button',{class:'btn sm',type:'button','aria-label':label||text,onclick:function(e){e.stopPropagation();fn()}},text);if(need){b.setAttribute('data-need-time','1');b.disabled=l.t==null}return b};
+  var inp=h('input',{value:fmt2(l.t),placeholder:'0:00.0','aria-label':'이 줄 시작 시간 (분:초)',inputmode:'decimal'});
+  var commit=function(){var v=parseTime(inp.value);if(v===null){setLineTime(i,null);return}if(isNaN(v)){toast('시간은 1:23.4 처럼 분:초로 넣어주세요.');inp.value=fmt2(g.lines[i].t);return}setLineTime(i,v)};
+  inp.addEventListener('keydown',function(e){e.stopPropagation();if(e.key==='Enter'){e.preventDefault();commit();inp.blur()}else if(e.key==='Escape'){inp.value=fmt2(g.lines[i].t);inp.blur()}});
+  inp.addEventListener('change',commit);
+  inp.addEventListener('click',function(e){e.stopPropagation()});
+  var tool=h('div',{class:'ltool',onclick:function(e){e.stopPropagation()}},
+    h('div',{class:'row'},
+      h('label',null,'이 줄 시작'),inp,
+      B('▶ 앞부터 듣기','이 줄 조금 앞부터 재생',function(){pickListen(i)}),
+      h('button',{class:'btn sm rec',type:'button',onclick:function(e){e.stopPropagation();pickSet()}},'⏺ 지금 위치로 (Enter)')),
+    h('div',{class:'row'},
+      B('−0.5','0.5초 앞당기기',function(){nudge(i,-0.5)},true),
+      B('−0.1','0.1초 앞당기기',function(){nudge(i,-0.1)},true),
+      B('+0.1','0.1초 늦추기',function(){nudge(i,0.1)},true),
+      B('+0.5','0.5초 늦추기',function(){nudge(i,0.5)},true),
+      h('span',{class:'sep','aria-hidden':'true'}),
+      B('시간 지우기','이 줄 시간 지우기',function(){setLineTime(i,null)},true),
+      B('여기부터 이어서 싱크','이 줄부터 끝까지 이어서 싱크 맞추기',function(){startSync(i)})),
+    h('p',{style:'margin:0'},'재생하다가 이 줄 노래가 시작되는 순간 Enter(또는 ⏺)를 누르면 맞춰지고 다음 줄로 넘어갑니다. ↑↓로 줄을 옮기고, Esc로 닫습니다.'));
+  li.appendChild(tool);
+  if(!quiet)reveal(i);
+}
+function pickListen(i){
+  var g=needSong();if(!g)return;
+  var l=g.lines[i],base=l.t!=null?l.t:prevTimed(g,i);
+  call('seekTo',Math.max(0,(base==null?0:base)-2),true);call('playVideo');
+}
+function pickSet(){
+  var g=getSong();if(!g||pick<0||!g.lines[pick])return;
+  if(!srcReady()){toast('먼저 재생을 눌러 노래를 틀어 주세요.');return}
+  var r=call('getPlaybackRate');r=typeof r==='number'&&r>0?r:1;
+  var i=pick;setLineTime(i,Math.max(0,now()-REACT*r));
+  var n=nextText(g,i+1,1);
+  if(n>=0){pickLine(n,true);if(lineEls[n])lineEls[n].focus({preventScroll:true})}
+}
+function pickMove(dir){
+  var g=getSong();if(!g||pick<0)return;
+  var n=nextText(g,pick+dir,dir);if(n<0)return;
+  pickLine(n,true);reveal(n);if(lineEls[n])lineEls[n].focus({preventScroll:true});
 }
 
 /* ---------- MP3: 곡별 파일을 이 브라우저(IndexedDB)에 저장해 유튜브 대신 재생 ---------- */
@@ -1934,16 +2015,18 @@ function setSyncIdx(i){
   sync.idx=i;
   if(lineEls[i]){lineEls[i].classList.add('next');reveal(i)}
 }
-function startSync(){
+function startSync(from){
   var g=needSong();if(!g)return;
-  var first=nextText(g,0,1);
+  var first=typeof from==='number'?nextText(g,from,1):nextText(g,0,1);
   if(first<0){toast('가사를 먼저 넣어주세요.');return}
-  loopOff();
+  var back=0;
+  if(typeof from==='number'){var p=prevTimed(g,first);back=p!=null?Math.max(0,p-1):(g.lines[first].t!=null?Math.max(0,g.lines[first].t-3):0)}
+  pickClear();loopOff();
   sync.on=true;setCur(-1);setArmed(-1);document.body.classList.add('syncing');
   $('syncBar').hidden=false;$('shield').hidden=false;$('lnote').hidden=true;
   setSyncIdx(first);
   if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
-  call('seekTo',0,true);call('playVideo');
+  call('seekTo',back,true);call('playVideo');
 }
 function stamp(){
   var g=getSong();if(!sync.on||!g||sync.idx<0)return;
@@ -2144,21 +2227,21 @@ function renderLyrics(){
     h('p',{class:'lartist',text:(g.artist||'가수 미입력')+(g.key?' · 키 '+(g.key>0?'+':'−')+Math.abs(g.key):'')})));
   head.appendChild(h('div',{class:'lside'},
     g.example?h('span',{class:'pill',text:'예시'}):null,
-    h('span',{class:'pill'+(st.kind==='done'?' done':''),text:st.kind==='done'?'싱크 완료':(st.kind==='part'?'싱크 '+st.done+'/'+st.total+'줄':'싱크 전')}),
-    h('button',{class:'btn sm edit-only'+(st.kind==='done'?'':' primary'),type:'button',onclick:startSync},st.kind==='none'?'싱크 맞추기':'싱크 다시 맞추기')));
+    h('span',{class:'pill'+(st.kind==='done'?' done':''),id:'syncPill',text:pillText(st)}),
+    h('button',{class:'btn sm edit-only'+(st.kind==='done'?'':' primary'),type:'button',onclick:function(){startSync()}},st.kind==='none'?'싱크 맞추기':'싱크 다시 맞추기')));
   if(!st.total){
     ol.appendChild(h('li',{class:'empty'},'가사가 없습니다. 등록 화면에서 곡을 수정해 가사를 붙여넣어 주세요.'));
     return;
   }
   if(st.kind!=='done'&&!sync.on){
-    note.textContent='줄별 시간이 아직 '+(st.kind==='none'?'없습니다':'다 채워지지 않았습니다')+'. 등록 화면에서 싱크를 맞추면 가사를 눌러 그 소절부터 들을 수 있습니다.';
+    note.textContent=S.ui.mode==='edit'?'시간이 없는 줄이 있습니다. 싱크 맞추기로 처음부터 한 번에 맞추거나, 줄을 눌러 그 줄 시간만 따로 맞추세요.':'줄별 시간이 아직 '+(st.kind==='none'?'없습니다':'다 채워지지 않았습니다')+'. 등록 화면에서 싱크를 맞추면 가사를 눌러 그 소절부터 들을 수 있습니다.';
     note.hidden=false;
   }
   g.lines.forEach(function(l,i){
     if(!l.text){ol.appendChild(h('li',{class:'gap','aria-hidden':'true'}));return}
     var li=h('li',{class:'ln',tabindex:'0',role:'button',
-      onclick:function(){if(sync.on)setSyncIdx(i);else jumpTo(i)},
-      onkeydown:function(e){if(e.key==='Enter'){e.preventDefault();if(sync.on)setSyncIdx(i);else jumpTo(i)}}},
+      onclick:function(e){if(e.target.closest&&e.target.closest('.ltool'))return;if(sync.on)setSyncIdx(i);else if(S.ui.mode==='edit')pickLine(i);else jumpTo(i)},
+      onkeydown:function(e){if(e.key!=='Enter'||(e.target.closest&&e.target.closest('.ltool')))return;e.preventDefault();e.stopPropagation();if(sync.on)setSyncIdx(i);else if(S.ui.mode==='edit'){if(i===pick)pickSet();else pickLine(i)}else jumpTo(i)}},
       h('span',{class:'tm',text:l.t!=null?fmt(l.t):'–:––'}),
       h('span',{class:'tx',text:l.text}),
       l.t!=null?h('span',{class:'lact'},
@@ -2170,6 +2253,8 @@ function renderLyrics(){
   });
   if(sync.on&&lineEls[sync.idx])lineEls[sync.idx].classList.add('next');
   if(loop.on&&lineEls[loop.line])lineEls[loop.line].classList.add('looping');
+  var keep=pick;pick=-1;
+  if(keep>=0&&S.ui.mode==='edit'&&!sync.on&&g.id===pickSong&&lineEls[keep])pickLine(keep,true);
 }
 function renderAll(){renderRail();renderStage();renderLyrics();pitchSet()}
 function syncVideo(){
@@ -2480,6 +2565,13 @@ document.addEventListener('keydown',function(e){
     else if(e.key==='ArrowLeft'){e.preventDefault();seekBy(-5)}
     else if(e.key==='ArrowRight'){e.preventDefault();seekBy(5)}
     return;
+  }
+  if(pick>=0&&S.ui.mode==='edit'){
+    var onBtn=e.target&&e.target.tagName==='BUTTON';
+    if(e.key==='Enter'&&!onBtn){e.preventDefault();if(!e.repeat)pickSet();return}
+    if(e.key==='ArrowUp'){e.preventDefault();pickMove(-1);return}
+    if(e.key==='ArrowDown'){e.preventDefault();pickMove(1);return}
+    if(e.key==='Escape'){e.preventDefault();pickClear();return}
   }
   if(e.code==='Space'){
     if(e.target&&e.target.tagName==='BUTTON')return;
