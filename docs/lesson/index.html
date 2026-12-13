@@ -70,7 +70,7 @@ body:not(.mode-edit) .edit-only{display:none!important}
   <div class="now" id="nowTitle"></div>
   <div class="top-actions">
     <span class="save-state edit-only" id="saveState" role="status" aria-live="polite"></span>
-    <button class="btn sm edit-only" id="btnSend" type="button">맥북으로 보내기</button>
+    <button class="btn sm edit-only" id="btnSend" type="button">다른 기기로 보내기</button>
     <button class="btn sm ghost edit-only" id="btnBulk" type="button">가사 일괄 등록</button>
     <button class="btn sm ghost edit-only" id="btnMp3" type="button">MP3 일괄 첨부</button>
     <input type="file" id="mp3Files" accept="audio/*,.mp3,.m4a,.wav,.aac" multiple hidden>
@@ -363,7 +363,7 @@ dialog.wide{width:min(820px,94vw)}
 <dialog id="mp3Dlg" class="wide" aria-labelledby="mp3Title">
   <div class="form">
     <h2 id="mp3Title">MP3 일괄 첨부</h2>
-    <p class="hint">파일 이름에 곡명이 들어 있으면 그 곡에 자동으로 붙입니다. 못 찾은 파일은 오른쪽에서 곡을 골라 주세요. MP3는 이 컴퓨터의 브라우저에만 저장되고, 맥북으로 보내기 링크에는 담기지 않습니다.</p>
+    <p class="hint">파일 이름에 곡명이 들어 있으면 그 곡에 자동으로 붙입니다. 못 찾은 파일은 오른쪽에서 곡을 골라 주세요. MP3는 이 컴퓨터의 브라우저에만 저장되고, 다른 기기로 보내기 링크에는 담기지 않습니다.</p>
     <div class="bulklist" id="mp3List"></div>
     <p class="hint" id="mp3Note"></p>
     <div class="factions"><button class="btn" id="mp3More" type="button">파일 더 고르기</button><div><button class="btn" id="mp3Close" type="button">닫기</button><button class="btn primary" id="mp3Apply" type="button">넣기</button></div></div>
@@ -371,10 +371,10 @@ dialog.wide{width:min(820px,94vw)}
 </dialog>
 <dialog id="sendDlg" aria-labelledby="sendTitle">
   <div class="form">
-    <h2 id="sendTitle">맥북으로 보내기</h2>
+    <h2 id="sendTitle">다른 기기로 보내기</h2>
     <p id="sendSummary"></p>
-    <div class="field"><label class="label" for="sendLink">이 링크를 맥북 크롬에서 열면 지금 등록된 가사·싱크·메모가 맥북 내용에 합쳐집니다</label><input id="sendLink" readonly></div>
-    <p class="hint">카톡 '나에게 보내기'나 메일로 보낸 뒤 맥북에서 여세요. 맥북에 이미 있던 가사는 지워지지 않고, 가사가 더 많이 들어 있는 쪽이 남습니다. 링크 안에 원우 이름·곡·가사가 들어 있으니 다른 사람에게는 보내지 마세요.</p>
+    <div class="field"><label class="label" for="sendLink">이 링크를 휴대폰·맥북·다른 PC에서 열면 지금 등록된 가사·싱크·메모가 그 기기 내용에 합쳐집니다</label><input id="sendLink" readonly></div>
+    <p class="hint">카톡 '나에게 보내기'나 메일로 보낸 뒤 받을 기기에서 여세요. 그 기기에 이미 있던 가사는 지워지지 않고, 가사가 더 많이 들어 있는 쪽이 남습니다. 링크 안에 원우 이름·곡·가사가 들어 있으니 다른 사람에게는 보내지 마세요.</p>
     <div class="factions"><span></span><div><button class="btn" id="sendClose" type="button">닫기</button><button class="btn primary" id="sendCopy" type="button">링크 복사</button></div></div>
   </div>
 </dialog>
@@ -2206,7 +2206,7 @@ function renderStage(){
   if(g){
     $('memoLabel').textContent='레슨 메모 · '+(m?m.name+' · ':'')+g.title;
     if(document.activeElement!==$('memoBox'))$('memoBox').value=g.memo||'';
-    if(!memoTimer)$('memoState').textContent='원우·곡마다 따로 저장되고, 맥북으로 보내기 링크에도 함께 담깁니다.';
+    if(!memoTimer)$('memoState').textContent='원우·곡마다 따로 저장되고, 다른 기기로 보내기 링크에도 함께 담깁니다.';
   }
   if(g)[].forEach.call($('keySeg').children,function(b){b.setAttribute('aria-pressed',String(Number(b.dataset.key)===g.key))});
   $('modeLesson').setAttribute('aria-pressed',String(S.ui.mode!=='edit'));
@@ -2479,7 +2479,7 @@ function updateNaver(){$('fNaver').href=naverUrl($('fTitle').value.trim(),$('fAr
 $('fTitle').addEventListener('input',updateNaver);
 $('fArtist').addEventListener('input',updateNaver);
 
-/* ---------- 맥북으로 보내기 (링크 #import= 안에 데이터를 담는다. 서버에는 저장되지 않는다) ---------- */
+/* ---------- 다른 기기로 보내기 (링크 #import= 안에 데이터를 담는다. 서버에는 저장되지 않는다) ---------- */
 function b64u(bytes){var s='',i;for(i=0;i<bytes.length;i+=0x8000)s+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
 function unb64u(str){str=str.replace(/-/g,'+').replace(/_/g,'/');while(str.length%4)str+='=';var bin=atob(str),out=new Uint8Array(bin.length),i;for(i=0;i<bin.length;i++)out[i]=bin.charCodeAt(i);return out}
 function streamBytes(bytes,ts){return new Response(new Blob([bytes]).stream().pipeThrough(ts)).arrayBuffer().then(function(b){return new Uint8Array(b)})}
@@ -2499,13 +2499,13 @@ $('btnSend').addEventListener('click',function(){
   packData().then(function(code){
     var url=location.origin+location.pathname+'#import='+code,c=countSongs(S);
     $('sendLink').value=url;
-    $('sendSummary').textContent='원우 '+S.members.length+'명 · 곡 '+c.songs+'개 (영상 링크 '+c.video+'개, 가사 '+c.lyrics+'곡)'+(c.audio?'. MP3 '+c.audio+'곡은 파일이 커서 링크에 담기지 않습니다. 맥북에서도 MP3 일괄 첨부로 같은 파일을 넣어 주세요.':'');
+    $('sendSummary').textContent='원우 '+S.members.length+'명 · 곡 '+c.songs+'개 (영상 링크 '+c.video+'개, 가사 '+c.lyrics+'곡)'+(c.audio?'. MP3 '+c.audio+'곡은 파일이 커서 링크에 담기지 않습니다. 받는 기기에서도 MP3 일괄 첨부로 같은 파일을 넣어 주세요.':'');
     $('sendDlg').showModal();$('sendLink').select();
   },function(){toast('링크를 만들지 못했습니다. 데이터 내보내기로 파일을 옮겨 주세요.')});
 });
 $('sendCopy').addEventListener('click',function(){
   var v=$('sendLink').value;
-  var done=function(){toast('링크를 복사했습니다. 카톡이나 메일에 붙여넣어 맥북으로 보내세요.')};
+  var done=function(){toast('링크를 복사했습니다. 카톡이나 메일에 붙여넣어 받을 기기로 보내세요.')};
   var fail=function(){$('sendLink').focus();$('sendLink').select();toast('자동 복사가 막혀 있습니다. 링크가 선택돼 있으니 Ctrl+C(맥은 ⌘+C)로 복사하세요.')};
   try{navigator.clipboard.writeText(v).then(done,fail)}catch(e){fail()}
 });
@@ -2597,7 +2597,7 @@ setInterval(function(){
 },120);
 
 /* ---------- 새 버전 확인: 휴대폰·카톡 브라우저가 예전 화면을 붙들고 있으면 한 번 새로 연다 ---------- */
-var BUILD='20261213-2140';
+var BUILD='20261213-2150';
 function checkUpdate(){
   if(!/^https?:$/.test(location.protocol)||!window.fetch)return;
   fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
