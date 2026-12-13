@@ -61,6 +61,9 @@ body:not(.mode-edit) .edit-only{display:none!important}
 .banner{padding:10px 20px;background:var(--rec);color:var(--rec-ink);font-weight:500;flex:none}
 .save-state{font-size:12px;color:var(--faint);white-space:nowrap}
 .save-state.bad{color:var(--ink);font-weight:600}
+.cloudbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 20px;background:var(--tint);border-bottom:1px solid var(--line);flex:none;font-weight:500}
+.cloudbar input{width:120px;border:1px solid var(--edge);border-radius:8px;padding:5px 10px;font:500 15px/1.2 var(--num);letter-spacing:.08em;background:var(--bg)}
+.cloudbar .bad{color:var(--ink);font-weight:700}
 </style>
 <header class="top">
   <div class="brand"><i aria-hidden="true"></i>레슨 대시보드</div>
@@ -80,6 +83,12 @@ body:not(.mode-edit) .edit-only{display:none!important}
     </div>
   </div>
 </header>
+<div class="cloudbar" id="cloudBar" hidden>
+  <span id="cloudAsk">구글 시트에 저장하려면 레슨 비밀번호를 한 번 입력해 주세요. 이 브라우저에서는 다시 묻지 않습니다.</span>
+  <input id="cloudKey" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="비밀번호" aria-label="레슨 비밀번호">
+  <button class="btn sm primary" id="cloudGo" type="button">연결</button>
+  <button class="btn sm ghost" id="cloudLater" type="button">나중에</button>
+</div>
 <div class="banner" id="fileBanner" hidden>이 파일을 더블클릭으로 열면 유튜브가 재생되지 않습니다. 웹 주소(https://…)에 올린 뒤 그 주소로 열어주세요.</div>
 
 <style>
@@ -1377,11 +1386,18 @@ function backup(why){
   }catch(e){}
 }
 function hm(d){return (d.getHours()<10?'0':'')+d.getHours()+':'+(d.getMinutes()<10?'0':'')+d.getMinutes()}
+var localSavedAt=null;
 function saveState(ok){
+  if(ok)localSavedAt=new Date();
   var el=$('saveState');if(!el)return;
-  el.classList.toggle('bad',!ok);
-  el.textContent=ok?'이 브라우저에 저장됨 '+hm(new Date()):'저장 안 됨';
-  el.title=ok?'등록한 내용은 이 컴퓨터의 이 브라우저에 저장됩니다. 다른 컴퓨터로 옮길 때는 맥북으로 보내기를 쓰세요.':'이 화면에서는 저장되지 않습니다. 웹 주소로 다시 열어 주세요.';
+  var bad=!ok,text,title;
+  if(!ok){text='저장 안 됨';title='이 화면에서는 저장되지 않습니다. 웹 주소로 다시 열어 주세요.'}
+  else if(cloudOn()&&cloud.state==='busy'){text='구글 시트에 저장 중…';title='잠시만 기다려 주세요.'}
+  else if(cloudOn()&&cloud.state==='ok'&&!cloudDirty()){text='구글 시트에 저장됨 '+hm(cloud.at||new Date());title='어느 컴퓨터에서 열어도 같은 내용이 보입니다.'}
+  else if(cloudOn()&&cloud.state==='err'){bad=true;text='시트 연결 안 됨 · 이 브라우저에만 저장됨';title='인터넷 연결을 확인해 주세요. 연결되면 자동으로 다시 저장합니다.'}
+  else if(cloudOn()){text='구글 시트에 저장 대기 중…';title='곧 구글 시트에 저장합니다.'}
+  else{text='이 브라우저에 저장됨 '+hm(localSavedAt||new Date());title=CLOUD_URL?'구글 시트에 연결하지 않아 이 브라우저에만 저장됩니다. 위 줄에 레슨 비밀번호를 넣으면 연결됩니다.':'등록한 내용은 이 컴퓨터의 이 브라우저에 저장됩니다.'}
+  el.classList.toggle('bad',bad);el.textContent=text;el.title=title;
 }
 /* 다른 탭(창)이 그사이 저장했으면 그 내용을 먼저 합친 뒤 저장한다 — 탭끼리 서로 덮어쓰지 않게 */
 function adoptOther(raw,whole){
@@ -1399,6 +1415,7 @@ function save(){
     var raw=JSON.stringify(S);localStorage.setItem(STORE,raw);lastRaw=raw;
     if(localStorage.getItem(STORE)!==raw)throw new Error('verify');
     saveState(true);
+    if(!cloud.applying&&cloudDirty())cloudSoon();
   }
   catch(e){canStore=false;saveState(false);showBanner('저장 공간이 가득 차 등록한 내용이 이 브라우저에 저장되지 않습니다. 등록 화면의 데이터 내보내기로 백업해 주세요.')}
 }
@@ -1407,6 +1424,208 @@ function showBanner(text){var b=$('fileBanner');b.textContent=text;b.hidden=fals
 var S=load();
 try{var today=new Date().toISOString().slice(0,10);if(canStore&&localStorage.getItem(STORE+'-backup-day')!==today){backup('하루 사본');localStorage.setItem(STORE+'-backup-day',today)}}catch(e){}
 if(canStore&&navigator.storage&&navigator.storage.persist){try{navigator.storage.persist().catch(function(){})}catch(e){}}
+
+/* ---------- 구글 시트 저장 (원우·곡·가사·싱크·메모·키를 시트 한 곳에 두고 모든 컴퓨터가 같이 쓴다) ----------
+   이 컴퓨터에서 바꾼 곡만 올리고, 안 바꾼 곡은 시트 내용을 받는다. 마지막으로 맞춘 상태(base)와 비교해 판단한다.
+   MP3·재생 설정은 컴퓨터마다 따로 둔다. */
+var CLOUD_URL=window.LESSON_CLOUD_URL||'';
+var CLOUD_KEY=STORE+'-cloud';
+var cloud={busy:false,again:false,timer:0,state:'',at:null,applying:false,warned:false};
+function loadSy(){try{var o=JSON.parse(localStorage.getItem(CLOUD_KEY)||'null');if(o&&typeof o==='object')return {key:String(o.key||''),base:o.base&&o.base.m&&o.base.s?o.base:null}}catch(e){}return {key:'',base:null}}
+function saveSy(){try{localStorage.setItem(CLOUD_KEY,JSON.stringify(SY))}catch(e){}}
+var SY=loadSy();
+function cloudOn(){return !!(CLOUD_URL&&SY.key&&canStore)}
+function lineTimes(lines){return lines.map(function(l){return l.t==null?null:l.t})}
+function songSig(g,mid,ord){return JSON.stringify([mid,ord,g.title,g.artist,g.url,g.key,linesToText(g.lines),lineTimes(g.lines),g.memo||''])}
+function memSig(name,ord){return JSON.stringify([name,ord])}
+function sigsOf(st){
+  var b={m:{},s:{}};
+  st.members.forEach(function(m,mi){b.m[m.id]=memSig(m.name,mi+1);var k=0;m.songs.forEach(function(g){if(g.example)return;k++;b.s[g.id]=songSig(g,m.id,k)})});
+  return b;
+}
+function cloudDirty(){
+  if(!cloudOn())return false;if(!SY.base)return true;
+  var now=sigsOf(S),k;
+  for(k in now.m)if(SY.base.m[k]!==now.m[k])return true;
+  for(k in now.s)if(SY.base.s[k]!==now.s[k])return true;
+  for(k in SY.base.m)if(!(k in now.m))return true;
+  for(k in SY.base.s)if(!(k in now.s))return true;
+  return false;
+}
+function rowLines(r,old){
+  var text=String(r.lyrics||'').replace(/\r/g,''),t=[];
+  try{t=JSON.parse(r.sync||'[]')}catch(e){t=[]}
+  var raw=text.split('\n');
+  var seed=Array.isArray(t)&&t.length===raw.length?raw.map(function(x,i){return {text:x.trim(),t:typeof t[i]==='number'&&isFinite(t[i])&&t[i]>=0?t[i]:null}}):(old||[]);
+  return textToLines(text,seed);
+}
+function applyRow(g,r){
+  g.title=String(r.title||'제목 없음').slice(0,120);g.artist=String(r.artist||'').slice(0,120);
+  g.url=String(r.url||'');g.videoId=parseVideoId(g.url);g.key=clampKey(r.key);
+  g.lines=rowLines(r,g.lines);g.memo=String(r.memo||'').slice(0,4000);g.example=false;
+}
+function toRow(g,m,ord){return {id:g.id,memberId:m.id,member:m.name,order:ord,title:g.title,artist:g.artist,url:g.url,key:g.key,lyrics:linesToText(g.lines),sync:JSON.stringify(lineTimes(g.lines)),memo:g.memo||''}}
+function findLocalSong(id){var i,j;for(i=0;i<S.members.length;i++)for(j=0;j<S.members[i].songs.length;j++)if(S.members[i].songs[j].id===id)return {m:S.members[i],g:S.members[i].songs[j]};return null}
+function moveAudio(from,to){
+  if(!audioMeta[from])return;
+  audGet(from).then(function(rec){
+    if(!rec||!rec.blob)return;
+    var f=rec.blob;try{f=new File([rec.blob],rec.name,{type:rec.type||rec.blob.type||''})}catch(e){}
+    return audPut(to,f).then(function(){return audDel(from)}).then(function(){fixAudioMeta();renderAll()});
+  });
+}
+function reconcile(C){
+  var base=SY.base||{m:{},s:{}},push={members:[],songs:[],delMembers:[],delSongs:[]},changed=false;
+  var cm={},cs={},corder={};
+  C.members.forEach(function(x){cm[x.id]=x});
+  C.songs.forEach(function(x){cs[x.id]=x});
+  /* 0. 다른 컴퓨터에서 따로 등록해 id 만 다른 원우·곡은 시트 쪽 id 로 맞춘다 */
+  S.members.forEach(function(m){
+    if(cm[m.id]||base.m[m.id]!=null)return;
+    var hit=C.members.filter(function(x){return normName(x.name)===normName(m.name)&&!S.members.some(function(y){return y.id===x.id})})[0];
+    if(hit){m.songs.forEach(function(){});if(S.ui.memberId===m.id)S.ui.memberId=hit.id;m.id=hit.id;changed=true}
+  });
+  S.members.forEach(function(m){m.songs.forEach(function(g){
+    if(g.example||cs[g.id]||base.s[g.id]!=null)return;
+    var hit=C.songs.filter(function(x){return x.memberId===m.id&&sameTitle(x.title,g.title)&&!findLocalSong(x.id)})[0];
+    if(hit){var old=g.id;if(S.ui.songId===old)S.ui.songId=hit.id;g.id=hit.id;moveAudio(old,hit.id);changed=true}
+  })});
+  /* 1. 원우 */
+  var memberPushed=false,localM={};
+  S.members.forEach(function(m,i){localM[m.id]={m:m,ord:i+1}});
+  C.members.forEach(function(x){
+    var L=localM[x.id];
+    if(L){
+      var ls=memSig(L.m.name,L.ord),inB=base.m[x.id]!=null;
+      if(inB&&ls!==base.m[x.id])memberPushed=true;
+      else if(L.m.name!==x.name){L.m.name=String(x.name||'원우').slice(0,40);changed=true}
+    }else if(base.m[x.id]!=null)push.delMembers.push(x.id);
+    else{S.members.push({id:x.id,name:String(x.name||'원우').slice(0,40),songs:[]});changed=true}
+  });
+  S.members.slice().forEach(function(m){
+    if(cm[m.id])return;
+    var i=S.members.indexOf(m);
+    var mine=m.songs.some(function(g){return !g.example&&(base.s[g.id]==null||base.s[g.id]!==songSig(g,m.id,m.songs.indexOf(g)+1))});
+    if(base.m[m.id]!=null&&memSig(m.name,i+1)===base.m[m.id]&&!mine){S.members.splice(i,1);changed=true}
+    else memberPushed=true;
+  });
+  if(memberPushed)S.members.forEach(function(m,i){if(!cm[m.id]||base.m[m.id]==null||memSig(m.name,i+1)!==base.m[m.id]||cm[m.id].order!==i+1)push.members.push({id:m.id,name:m.name,order:i+1})});
+  else{
+    C.members.forEach(function(x,i){corder[x.id]=i});
+    var before=S.members.map(function(m){return m.id}).join();
+    S.members.sort(function(a,b){var x=corder[a.id],y=corder[b.id];return (x==null?1e6:x)-(y==null?1e6:y)});
+    if(S.members.map(function(m){return m.id}).join()!==before)changed=true;
+  }
+  /* 2. 곡 */
+  var where={},songOrder={},pushedIn={};
+  S.members.forEach(function(m){var k=0;m.songs.forEach(function(g){if(g.example)return;k++;where[g.id]={g:g,m:m,ord:k}})});
+  C.songs.forEach(function(x){
+    songOrder[x.id]=x.order;
+    var L=where[x.id],inB=base.s[x.id]!=null;
+    if(L){
+      var ls=songSig(L.g,L.m.id,L.ord);
+      var tmp=JSON.parse(JSON.stringify(L.g));applyRow(tmp,x);
+      if(songSig(tmp,x.memberId,x.order)===ls)return;
+      var take;
+      if(inB)take=ls===base.s[x.id];
+      else{
+        /* 처음 맞추는 곡: 시트 내용을 바탕으로 이 컴퓨터의 더 많은 가사·더 긴 메모·빈칸을 채워 넣고 둘 다 같게 만든다 */
+        var mg=tmp,more=false;
+        if(richness(L.g)>richness(mg)){mg.lines=L.g.lines;more=true}
+        if((L.g.memo||'').length>(mg.memo||'').length){mg.memo=L.g.memo;more=true}
+        if(!mg.videoId&&L.g.videoId){mg.url=L.g.url;mg.videoId=L.g.videoId;more=true}
+        if(!mg.artist&&L.g.artist){mg.artist=L.g.artist;more=true}
+        if(!mg.key&&L.g.key){mg.key=L.g.key;more=true}
+        if(more){
+          L.g.title=mg.title;L.g.artist=mg.artist;L.g.url=mg.url;L.g.videoId=mg.videoId;L.g.key=mg.key;L.g.lines=mg.lines;L.g.memo=mg.memo;L.g.example=false;
+          push.songs.push(toRow(L.g,{id:x.memberId,name:x.member||L.m.name},x.order));changed=true;return;
+        }
+        take=true;
+      }
+      if(take){
+        applyRow(L.g,x);changed=true;
+        if(x.memberId!==L.m.id){var to=null;S.members.forEach(function(mm){if(mm.id===x.memberId)to=mm});if(to){L.m.songs.splice(L.m.songs.indexOf(L.g),1);to.songs.push(L.g)}}
+      }else{push.songs.push(toRow(L.g,L.m,L.ord));pushedIn[L.m.id]=1}
+    }else if(inB)push.delSongs.push(x.id);
+    else{
+      var tm=null;S.members.forEach(function(mm){if(mm.id===x.memberId)tm=mm});
+      if(!tm){tm={id:x.memberId,name:String(x.member||'원우').slice(0,40),songs:[]};S.members.push(tm)}
+      var g={id:x.id,example:false,title:'',artist:'',url:'',videoId:'',key:0,lines:[],memo:'',audio:null};
+      applyRow(g,x);tm.songs.push(g);changed=true;
+    }
+  });
+  Object.keys(where).forEach(function(id){
+    if(cs[id])return;
+    var L=where[id];
+    if(base.s[id]!=null&&songSig(L.g,L.m.id,L.ord)===base.s[id]){
+      L.m.songs.splice(L.m.songs.indexOf(L.g),1);if(audioMeta[id])audDel(id);changed=true;
+    }else{push.songs.push(toRow(L.g,L.m,L.ord));pushedIn[L.m.id]=1}
+  });
+  /* 시트 순서대로 곡 정렬 (이 컴퓨터에서 순서를 바꾼 원우는 그대로) */
+  S.members.forEach(function(m){
+    if(pushedIn[m.id])return;
+    var before=m.songs.map(function(g){return g.id}).join();
+    m.songs.sort(function(a,b){var x=songOrder[a.id],y=songOrder[b.id];return (x==null?1e6:x)-(y==null?1e6:y)});
+    if(m.songs.map(function(g){return g.id}).join()!==before)changed=true;
+  });
+  return {push:push,changed:changed};
+}
+function cloudCall(body){
+  body.key=SY.key;
+  return fetch(CLOUD_URL,{method:'POST',body:JSON.stringify(body),redirect:'follow'}).then(function(r){return r.json()}).then(function(j){
+    if(!j||!j.ok){var e=new Error(j&&j.error||'fail');e.code=j&&j.error;throw e}
+    if(!Array.isArray(j.members)||!Array.isArray(j.songs)){var e2=new Error('shape');throw e2}
+    return j;
+  });
+}
+function cloudSoon(ms){if(!cloudOn())return;clearTimeout(cloud.timer);cloud.timer=setTimeout(cloudSync,ms==null?1500:ms);if(cloud.state!=='busy'){cloud.state='wait';saveState(true)}}
+function cloudSync(){
+  if(!cloudOn())return Promise.resolve();
+  if(cloud.busy||sync.on){cloud.again=true;return Promise.resolve()}
+  cloud.busy=true;cloud.state='busy';saveState(true);
+  var fresh=loadSy();if(fresh.key===SY.key)SY.base=fresh.base;
+  var curVid=(getSong()||{}).videoId,curId=S.ui.songId;
+  return cloudCall({a:'load'}).then(function(C){
+    if(sync.on){cloud.again=true;return}
+    var r=reconcile(C);
+    var nb=sigsOf(S);
+    if(r.changed){
+      cloud.applying=true;fixSelection();save();cloud.applying=false;renderAll();
+      var g=getSong();if(S.ui.songId!==curId||(g||{}).videoId!==curVid)syncVideo();
+    }
+    var p=r.push,need=p.members.length||p.songs.length||p.delMembers.length||p.delSongs.length;
+    return (need?cloudCall({a:'save',members:p.members,songs:p.songs,delMembers:p.delMembers,delSongs:p.delSongs}):Promise.resolve(null)).then(function(){
+      SY.base=nb;saveSy();cloud.state='ok';cloud.at=new Date();cloud.warned=false;
+    });
+  }).catch(function(e){
+    if(e&&e.code==='key'){SY.key='';saveSy();cloud.state='';showCloudBar('비밀번호가 맞지 않습니다. 다시 입력해 주세요.')}
+    else{cloud.state='err';if(!cloud.warned){cloud.warned=true;toast('구글 시트에 연결하지 못했습니다. 이 브라우저에는 저장돼 있고, 연결되면 다시 올립니다.')}}
+  }).then(function(){
+    cloud.busy=false;saveState(canStore);
+    if(cloud.again){cloud.again=false;cloudSoon(400)}
+  });
+}
+function showCloudBar(msg){
+  if(!CLOUD_URL||!canStore||SY.key)return;
+  $('cloudBar').hidden=false;
+  $('cloudAsk').textContent=msg||'구글 시트에 저장하려면 레슨 비밀번호를 한 번 입력해 주세요. 이 브라우저에서는 다시 묻지 않습니다.';
+  $('cloudAsk').classList.toggle('bad',!!msg);
+}
+function cloudConnect(key){
+  key=String(key||'').trim();if(!key)return;
+  SY.key=key;SY.base=null;saveSy();$('cloudBar').hidden=true;
+  cloudSync().then(function(){if(SY.key&&cloud.state==='ok')toast('구글 시트에 연결했습니다. 이제 어느 컴퓨터에서 열어도 같은 내용이 보입니다.')});
+}
+$('cloudGo').addEventListener('click',function(){cloudConnect($('cloudKey').value)});
+$('cloudKey').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();cloudConnect(this.value)}});
+$('cloudLater').addEventListener('click',function(){$('cloudBar').hidden=true});
+function keyFromHash(){
+  var m=location.hash.match(/^#key=([\w-]{3,40})$/);if(!m)return false;
+  try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
+  cloudConnect(m[1]);return true;
+}
+document.addEventListener('visibilitychange',function(){if(!document.hidden)cloudSync()});
+setInterval(function(){if(!document.hidden&&!cloud.busy)cloudSync()},60000);
 var renaming=false,cur=-1,armed=-1,armTimer=0,lineEls=[];
 var sync={on:false,idx:-1};
 var loop={a:null,b:null,on:false,line:-1};
@@ -2277,7 +2496,9 @@ if(!canStore)showBanner('지금은 미리보기 화면이라 등록한 내용이
 else if(location.protocol==='file:')$('fileBanner').hidden=false;
 pitchUi();renderAll();syncVideo();loadApi();receiveFromLink();renderLoop();
 audList().then(function(){renderAll();syncVideo()});
+if(!keyFromHash()){if(cloudOn())cloudSync();else showCloudBar()}
 window.addEventListener('hashchange',receiveFromLink);
+window.addEventListener('hashchange',keyFromHash);
 var otherPending=null;
 function applyOther(){
   if(!otherPending||sync.on)return;
@@ -2286,6 +2507,7 @@ function applyOther(){
   if(adoptOther(raw,true)){lastRaw=raw;renderAll();syncVideo();saveState(true)}
 }
 window.addEventListener('storage',function(e){
+  if(e.key===CLOUD_KEY){var f=loadSy();if(f.key&&!SY.key){SY.key=f.key;$('cloudBar').hidden=true;saveState(true)}SY.base=f.base;return}
   if(e.key!==STORE||!e.newValue)return;
   otherPending=e.newValue;applyOther();
 });
