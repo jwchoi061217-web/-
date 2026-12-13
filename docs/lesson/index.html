@@ -59,11 +59,14 @@ body:not(.mode-edit) .edit-only{display:none!important}
 .now b{color:var(--ink);font-weight:500}
 .top-actions{display:flex;align-items:center;gap:8px}
 .banner{padding:10px 20px;background:var(--rec);color:var(--rec-ink);font-weight:500;flex:none}
+.save-state{font-size:12px;color:var(--faint);white-space:nowrap}
+.save-state.bad{color:var(--ink);font-weight:600}
 </style>
 <header class="top">
   <div class="brand"><i aria-hidden="true"></i>레슨 대시보드</div>
   <div class="now" id="nowTitle"></div>
   <div class="top-actions">
+    <span class="save-state edit-only" id="saveState" role="status" aria-live="polite"></span>
     <button class="btn sm edit-only" id="btnSend" type="button">맥북으로 보내기</button>
     <button class="btn sm ghost edit-only" id="btnBulk" type="button">가사 일괄 등록</button>
     <button class="btn sm ghost edit-only" id="btnMp3" type="button">MP3 일괄 첨부</button>
@@ -350,8 +353,8 @@ dialog.wide{width:min(820px,94vw)}
   <div class="form">
     <h2 id="sendTitle">맥북으로 보내기</h2>
     <p id="sendSummary"></p>
-    <div class="field"><label class="label" for="sendLink">이 링크를 맥북 크롬에서 열면 지금 등록된 내용이 그대로 들어갑니다</label><input id="sendLink" readonly></div>
-    <p class="hint">카톡 '나에게 보내기'나 메일로 보낸 뒤 맥북에서 여세요. 링크 안에 원우 이름·곡·가사가 들어 있으니 다른 사람에게는 보내지 마세요. 내용을 고치면 링크를 다시 만들어야 합니다.</p>
+    <div class="field"><label class="label" for="sendLink">이 링크를 맥북 크롬에서 열면 지금 등록된 가사·싱크·메모가 맥북 내용에 합쳐집니다</label><input id="sendLink" readonly></div>
+    <p class="hint">카톡 '나에게 보내기'나 메일로 보낸 뒤 맥북에서 여세요. 맥북에 이미 있던 가사는 지워지지 않고, 가사가 더 많이 들어 있는 쪽이 남습니다. 링크 안에 원우 이름·곡·가사가 들어 있으니 다른 사람에게는 보내지 마세요.</p>
     <div class="factions"><span></span><div><button class="btn" id="sendClose" type="button">닫기</button><button class="btn primary" id="sendCopy" type="button">링크 복사</button></div></div>
   </div>
 </dialog>
@@ -1260,11 +1263,80 @@ function syncStatus(song){
   return {total:n,done:d,kind:!n||!d?'none':(d===n?'done':'part')};
 }
 
+/* ---------- 5기 기본 명단: 페이지에 넣어 두어 어느 컴퓨터에서 열어도 같은 원우·곡·영상이 보인다 ----------
+   가사는 넣지 않는다(각 브라우저에서 등록). 이미 등록된 내용이 있으면 빠진 원우·곡·영상만 한 번 채운다. */
+var ROSTER_TAG='5기';
+var ROSTER=[
+  ['김대만',[['사랑한 후에','전인권','lyIx0ekPSDU'],['그런 사람 또 없습니다','이승철','v3KBHHcmvIY']]],
+  ['김현서',[['꿈꾸던 어른이 되었나요?','머무르','_e6oxDtQ1Ng'],['바람의 노래','소향','nM9Vu8j8bxw']]],
+  ['남영미',[['L.O.V.E','Nat King Cole','Y_GmkKylsN0'],['예감 좋은 날','럼블피쉬','NaZtQ1omhHI']]],
+  ['백현수',[['형','노라조','eK2muJcUgW8'],['나나나','유승준','hvj5mbb_tk8']]],
+  ['서지영',[['시작','가호','fXPIoQnFwoM'],['나에게로의 초대','조유진 · 박기영','58KPayl8pm4']]],
+  ['이예원',[['기쁨 슬픔 아름다운 마음','악뮤','LRwWvJ_SepQ']]],
+  ['이정욱',[['어른','정미조','QgBl-1X22Yg'],['이 또한 지나가리라','임재범','YIRj2OHEaaw']]],
+  ['최재우',[['한숨','박장현','jEKixna-Flg'],['길 위에서','최백호','ERRt9Ok4VlQ']]]
+];
+function normName(s){return String(s||'').toLowerCase().replace(/[^0-9a-z가-힣]/g,'')}
+function sameTitle(a,b){a=normName(a);b=normName(b);if(!a||!b)return false;if(a===b)return true;return a.length>=3&&b.length>=3&&(a.indexOf(b)>=0||b.indexOf(a)>=0)}
+function findMember(st,name){var n=normName(name),i;if(!n)return null;for(i=0;i<st.members.length;i++)if(normName(st.members[i].name)===n)return st.members[i];return null}
+function findSong(m,title){var i;for(i=0;i<m.songs.length;i++)if(sameTitle(m.songs[i].title,title))return m.songs[i];return null}
+function idTaken(st,id,kind){return st.members.some(function(m){return kind==='m'?m.id===id:m.songs.some(function(g){return g.id===id})})}
+function freeId(st,want,kind){return want&&!idTaken(st,want,kind)?want:kind+uid()}
+function hasLyrics(g){return g.lines.some(function(l){return l.text})}
+function richness(g){var n=0,d=0;g.lines.forEach(function(l){if(l.text){n++;if(l.t!=null)d++}});return n*1000+d}
+function ytUrl(v){return 'https://www.youtube.com/watch?v='+v}
 function defaultState(){
-  var members=[],i;
-  for(i=1;i<=8;i++)members.push({id:'m'+i,name:'원우 '+i,songs:[]});
-  members[0].songs.push({id:'example',example:true,title:'아리랑',artist:'민요 · 예시 곡',url:'',videoId:'',key:0,lines:textToLines(EXAMPLE)});
-  return {v:1,members:members,settings:{lead:1},ui:{memberId:'m1',songId:'example',mode:'lesson'}};
+  var members=ROSTER.map(function(r,mi){
+    return {id:'m'+(mi+1),name:r[0],songs:r[1].map(function(sr,si){
+      return {id:'m'+(mi+1)+'s'+(si+1),example:false,title:sr[0],artist:sr[1],url:ytUrl(sr[2]),videoId:sr[2],key:0,lines:[],memo:'',audio:null};
+    })};
+  });
+  return {v:1,members:members,settings:{lead:1,rate:1,roster:ROSTER_TAG},ui:{memberId:'m1',songId:'m1s1',mode:'lesson'}};
+}
+function isUntouchedExample(g){return g.example&&!g.url&&!g.memo&&!g.audio&&linesToText(g.lines)===linesToText(textToLines(EXAMPLE))}
+function applyRoster(st){
+  var n=0;
+  st.members.forEach(function(m){var k=m.songs.length;m.songs=m.songs.filter(function(g){return !isUntouchedExample(g)});n+=k-m.songs.length});
+  ROSTER.forEach(function(r,mi){
+    var m=findMember(st,r[0]),i;
+    if(!m)for(i=0;i<st.members.length;i++){var c=st.members[i];if(/^원우\s*\d*$/.test(c.name.trim())&&!c.songs.length){c.name=r[0];m=c;n++;break}}
+    if(!m){m={id:freeId(st,'m'+(mi+1),'m'),name:r[0],songs:[]};st.members.push(m);n++}
+    r[1].forEach(function(sr,si){
+      var g=findSong(m,sr[0]);
+      if(!g){m.songs.push({id:freeId(st,'m'+(mi+1)+'s'+(si+1),'s'),example:false,title:sr[0],artist:sr[1],url:ytUrl(sr[2]),videoId:sr[2],key:0,lines:[],memo:'',audio:null});n++;return}
+      if(!g.videoId&&!g.audio){g.url=ytUrl(sr[2]);g.videoId=sr[2];n++}
+      if(!g.artist){g.artist=sr[1];n++}
+    });
+  });
+  var order=function(m){for(var i=0;i<ROSTER.length;i++)if(normName(ROSTER[i][0])===normName(m.name))return i;return ROSTER.length};
+  st.members=st.members.map(function(m,i){return {m:m,i:i}}).sort(function(a,b){return order(a.m)-order(b.m)||a.i-b.i}).map(function(x){return x.m});
+  st.settings.roster=ROSTER_TAG;
+  return n;
+}
+/* 보내온 링크·파일은 덮어쓰지 않고 합친다. 같은 원우·같은 곡이면 가사가 더 많이 들어 있는 쪽, 더 긴 메모를 남긴다 */
+function mergeInto(base,inc){
+  var r={members:0,songs:0,lyrics:0};
+  inc.members.forEach(function(im){
+    if(/^원우\s*\d*$/.test(im.name.trim())&&!im.songs.some(function(g){return !isUntouchedExample(g)}))return;
+    var m=findMember(base,im.name);
+    if(!m){m={id:freeId(base,im.id,'m'),name:im.name,songs:[]};base.members.push(m);r.members++}
+    im.songs.forEach(function(ig){
+      if(isUntouchedExample(ig))return;
+      var g=findSong(m,ig.title);
+      if(!g){var c=JSON.parse(JSON.stringify(ig));c.id=freeId(base,ig.id,'s');m.songs.push(c);r.songs++;if(hasLyrics(c))r.lyrics++;return}
+      if(richness(ig)>richness(g)){g.lines=ig.lines;r.lyrics++}
+      if(!g.videoId&&ig.videoId){g.url=ig.url;g.videoId=ig.videoId}
+      if(!g.artist&&ig.artist)g.artist=ig.artist;
+      if((ig.memo||'').length>(g.memo||'').length)g.memo=ig.memo;
+      if(!g.key&&ig.key)g.key=ig.key;
+      if(!g.audio&&ig.audio)g.audio=ig.audio;
+    });
+  });
+  return r;
+}
+function mergeMsg(r){
+  var p=[];if(r.members)p.push('원우 '+r.members+'명');if(r.songs)p.push('곡 '+r.songs+'개');if(r.lyrics)p.push('가사 '+r.lyrics+'곡');
+  return p.length?'합쳤습니다. 새로 들어온 것: '+p.join(', ')+'. 원래 있던 가사는 그대로입니다.':'이미 같은 내용이 들어 있어 바뀐 것이 없습니다.';
 }
 function normalize(d){
   if(!d||!Array.isArray(d.members))return null;
@@ -1285,23 +1357,44 @@ function normalize(d){
   });
   if(d.settings&&[0,1,2].indexOf(d.settings.lead)>=0)s.settings.lead=d.settings.lead;
   s.settings.rate=d.settings&&RATES.indexOf(d.settings.rate)>=0?d.settings.rate:1;
+  if(d.settings&&typeof d.settings.roster==='string')s.settings.roster=d.settings.roster.slice(0,20);
   if(d.ui&&typeof d.ui==='object'){s.ui.memberId=d.ui.memberId||null;s.ui.songId=d.ui.songId||null;if(d.ui.mode==='edit')s.ui.mode='edit'}
   return s;
 }
 function load(){
-  try{var raw=localStorage.getItem(STORE);if(raw){var s=normalize(JSON.parse(raw));if(s)return s}}catch(e){}
+  try{var raw=localStorage.getItem(STORE);if(raw){var s=normalize(JSON.parse(raw));if(s){if(s.settings.roster!==ROSTER_TAG){backup('명단 채우기 전');applyRoster(s)}return s}}}catch(e){}
   return defaultState();
 }
 var canStore=true;
 try{localStorage.setItem(STORE+'-probe','1');localStorage.removeItem(STORE+'-probe')}catch(e){canStore=false}
+/* 덮어쓰기 사고에 대비해 합치기·명단 채우기 직전과 하루 한 번 이 브라우저에 사본을 남긴다 */
+function backup(why){
+  try{var raw=localStorage.getItem(STORE);if(!raw)return;
+    var list=JSON.parse(localStorage.getItem(STORE+'-backup')||'[]');if(!Array.isArray(list))list=[];
+    list.unshift({at:new Date().toISOString(),why:why,data:raw});
+    localStorage.setItem(STORE+'-backup',JSON.stringify(list.slice(0,3)));
+  }catch(e){}
+}
+function hm(d){return (d.getHours()<10?'0':'')+d.getHours()+':'+(d.getMinutes()<10?'0':'')+d.getMinutes()}
+function saveState(ok){
+  var el=$('saveState');if(!el)return;
+  el.classList.toggle('bad',!ok);
+  el.textContent=ok?'이 브라우저에 저장됨 '+hm(new Date()):'저장 안 됨';
+  el.title=ok?'등록한 내용은 이 컴퓨터의 이 브라우저에 저장됩니다. 다른 컴퓨터로 옮길 때는 맥북으로 보내기를 쓰세요.':'이 화면에서는 저장되지 않습니다. 웹 주소로 다시 열어 주세요.';
+}
 function save(){
-  if(!canStore)return;
-  try{localStorage.setItem(STORE,JSON.stringify(S))}
-  catch(e){canStore=false;showBanner('저장 공간이 가득 차 등록한 내용이 이 브라우저에 저장되지 않습니다. 등록 화면의 데이터 내보내기로 백업해 주세요.')}
+  if(!canStore){saveState(false);return}
+  try{var raw=JSON.stringify(S);localStorage.setItem(STORE,raw);
+    if(localStorage.getItem(STORE)!==raw)throw new Error('verify');
+    saveState(true);
+  }
+  catch(e){canStore=false;saveState(false);showBanner('저장 공간이 가득 차 등록한 내용이 이 브라우저에 저장되지 않습니다. 등록 화면의 데이터 내보내기로 백업해 주세요.')}
 }
 function showBanner(text){var b=$('fileBanner');b.textContent=text;b.hidden=false}
 
 var S=load();
+try{var today=new Date().toISOString().slice(0,10);if(canStore&&localStorage.getItem(STORE+'-backup-day')!==today){backup('하루 사본');localStorage.setItem(STORE+'-backup-day',today)}}catch(e){}
+if(canStore&&navigator.storage&&navigator.storage.persist){try{navigator.storage.persist().catch(function(){})}catch(e){}}
 var renaming=false,cur=-1,armed=-1,armTimer=0,lineEls=[];
 var sync={on:false,idx:-1};
 var loop={a:null,b:null,on:false,line:-1};
@@ -1923,9 +2016,11 @@ $('fileImport').addEventListener('change',function(){
   r.onload=function(){
     var s=null;try{s=normalize(JSON.parse(String(r.result)))}catch(e){}
     if(!s){toast('이 파일은 레슨 대시보드 데이터가 아닙니다. 내보내기로 만든 파일을 골라주세요.');return}
-    confirmBox('지금 이 브라우저에 있는 원우·곡 데이터를 파일 내용으로 바꿉니다.',function(){
+    confirmBox('파일 내용을 지금 이 브라우저 내용과 합칩니다. 원래 있던 가사·메모는 지워지지 않고, 같은 곡이면 가사가 더 많이 들어 있는 쪽이 남습니다.',function(){
       if(sync.on)finishSync();
-      s.ui.mode=S.ui.mode;S=s;fixSelection();save();renderAll();syncVideo();toast('데이터를 불러왔습니다.');
+      backup('파일 합치기 전');
+      var r=mergeInto(S,s);
+      fixSelection();fixAudioMeta();save();renderAll();syncVideo();toast(mergeMsg(r));
     });
   };
   r.readAsText(f);
@@ -2090,9 +2185,11 @@ function receiveFromLink(){
   unpackData(h.slice(8)).then(function(st){
     if(!st||!st.members.length)throw new Error('empty');
     var c=countSongs(st);
-    confirmBox('보내온 등록 내용을 이 브라우저에 불러올까요? 원우 '+st.members.length+'명 · 곡 '+c.songs+'개 (영상 링크 '+c.video+'개, 가사 '+c.lyrics+'곡). 이 브라우저에 있던 등록 내용은 이 내용으로 바뀝니다.'+(c.audio?' MP3로 재생하는 곡 '+c.audio+'개는 이 컴퓨터에서 MP3 일괄 첨부로 파일을 넣어야 합니다.':''),function(){
-      st.ui.mode='lesson';st.ui.memberId=null;st.ui.songId=null;
-      S=st;fixSelection();fixAudioMeta();save();renderAll();syncVideo();toast('불러왔습니다. 왼쪽에서 원우를 눌러 시작하세요.');
+    confirmBox('보내온 등록 내용을 이 브라우저 내용과 합칠까요? 원우 '+st.members.length+'명 · 곡 '+c.songs+'개 (영상 링크 '+c.video+'개, 가사 '+c.lyrics+'곡). 이 브라우저에 있던 가사·메모는 지워지지 않고, 같은 곡이면 가사가 더 많이 들어 있는 쪽이 남습니다.'+(c.audio?' MP3로 재생하는 곡 '+c.audio+'개는 이 컴퓨터에서 MP3 일괄 첨부로 파일을 넣어야 합니다.':''),function(){
+      if(sync.on)finishSync();
+      backup('링크 합치기 전');
+      var r=mergeInto(S,st);
+      fixSelection();fixAudioMeta();save();renderAll();syncVideo();toast(mergeMsg(r));
     });
     clear();
   }).catch(function(){clear();toast('링크가 잘렸거나 손상돼 불러오지 못했습니다. 보낸 쪽에서 링크를 다시 만들어 주세요.')});
@@ -2163,6 +2260,7 @@ setInterval(function(){
 
 /* ---------- 시작 ---------- */
 fixSelection();
+save();
 if(!canStore)showBanner('지금은 미리보기 화면이라 등록한 내용이 창을 닫으면 사라지고 유튜브도 재생되지 않습니다. 실제 사용은 웹 주소(https://…)로 열어주세요.');
 else if(location.protocol==='file:')$('fileBanner').hidden=false;
 pitchUi();renderAll();syncVideo();loadApi();receiveFromLink();renderLoop();
