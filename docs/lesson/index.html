@@ -2596,6 +2596,21 @@ setInterval(function(){
   if(i!==cur)setCur(i);
 },120);
 
+/* ---------- 새 버전 확인: 휴대폰·카톡 브라우저가 예전 화면을 붙들고 있으면 한 번 새로 연다 ---------- */
+var BUILD='20261213-2140';
+function checkUpdate(){
+  if(!/^https?:$/.test(location.protocol)||!window.fetch)return;
+  fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
+    var m=String(t).match(/var BUILD='([^']+)'/);if(!m||m[1]===BUILD)return;
+    try{if(sessionStorage.getItem('lesson-reloaded')===m[1])return;sessionStorage.setItem('lesson-reloaded',m[1])}catch(e){}
+    var a=document.activeElement,busy=sync.on||pitch.on||document.querySelector('dialog[open]')||(a&&/^(INPUT|TEXTAREA)$/.test(a.tagName))||P.state===1||P.state===3;
+    if(busy){toast('새 버전이 올라와 있습니다. 하던 일을 마치고 새로고침해 주세요.');return}
+    location.replace(location.pathname+'?v='+encodeURIComponent(m[1])+location.hash);
+  }).catch(function(){});
+}
+setTimeout(checkUpdate,1500);
+document.addEventListener('visibilitychange',function(){if(!document.hidden)checkUpdate()});
+
 /* ---------- 시작 ---------- */
 fixSelection();
 save();
