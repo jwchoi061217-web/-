@@ -1448,7 +1448,7 @@ if(canStore&&navigator.storage&&navigator.storage.persist){try{navigator.storage
 /* ---------- 구글 시트 저장 (원우·곡·가사·싱크·메모·키를 시트 한 곳에 두고 모든 컴퓨터가 같이 쓴다) ----------
    이 컴퓨터에서 바꾼 곡만 올리고, 안 바꾼 곡은 시트 내용을 받는다. 마지막으로 맞춘 상태(base)와 비교해 판단한다.
    MP3·재생 설정은 컴퓨터마다 따로 둔다. */
-var CLOUD_URL=window.LESSON_CLOUD_URL||'';
+var CLOUD_URL=window.LESSON_CLOUD_URL||'https://script.google.com/macros/s/AKfycby6xScb1OUoUB3PwKgW0A6vIOvbOm9SmkskV95tqfOqoQQkHSqOgVs4kbADEy9CDY4bNw/exec';
 var CLOUD_KEY=STORE+'-cloud';
 var cloud={busy:false,again:false,timer:0,state:'',at:null,applying:false,warned:false};
 function loadSy(){try{var o=JSON.parse(localStorage.getItem(CLOUD_KEY)||'null');if(o&&typeof o==='object')return {key:String(o.key||''),base:o.base&&o.base.m&&o.base.s?o.base:null}}catch(e){}return {key:'',base:null}}
@@ -2597,7 +2597,7 @@ setInterval(function(){
 },120);
 
 /* ---------- 새 버전 확인: 휴대폰·카톡 브라우저가 예전 화면을 붙들고 있으면 한 번 새로 연다 ---------- */
-var BUILD='20261213-2150';
+var BUILD='20261213-2200';
 function checkUpdate(){
   if(!/^https?:$/.test(location.protocol)||!window.fetch)return;
   fetch(location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
